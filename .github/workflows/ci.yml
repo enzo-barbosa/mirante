@@ -54,9 +54,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: |
+            backend/pom.xml
+            workers/java/pom.xml
       - name: Verificar backend
         run: ./scripts/check-backend.sh
+      - name: Verificar worker Java
+        run: ./scripts/check-worker-java.sh
 
   frontend:
     runs-on: ubuntu-latest
