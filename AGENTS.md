@@ -7,6 +7,7 @@ Antes de qualquer tarefa, leia [docs/README.md](docs/README.md): ele diz qual do
 
 - **WIP = 1:** uma tarefa por vez; a próxima só começa depois que a anterior estiver mergeada com gate local e CI verdes.
 - **Dono único:** leia o doc dono do fato antes de editar; não duplique fato nem crie sinônimo fora do [docs/glossario.md](docs/glossario.md).
+- **Revisão e merge são do dono:** o agente **nunca executa merge de PR** (nem fecha/reabre PR ou dispara re-run) sem instrução explícita do dono para aquele PR. “Confirmo”/“pode começar” autoriza implementar, commitar na branch e abrir o PR — e parar. Merge só pelo dono ou por “pode mergear #N”, com checks verdes.
 - **Docs primeiro:** contratos (DTO, erro, coluna, evento, regra, schema) moram no doc dono e mudam no mesmo PR do código.
 - **Decisão nova → pare:** lacuna decorrente de decisão existente você corrige no mesmo PR; decisão nova (arquitetura, dependência, schema, termo canônico, escopo) exige parar e propor ADR/pergunta. Nunca decida em silêncio.
 - **Evidência:** não afirme sem verificar. Cite `arquivo:linha`; comandos e testes só contam com a saída real; o relatório do PR registra a saída do gate e o resultado do CI.
