@@ -15,7 +15,7 @@ Estados: `planejado` · `em andamento` · `implementado` · `parcial` (com a lac
 
 | Capacidade | Fase | Estado | Evidência |
 |---|---|---|---|
-| Fundação documental e técnica (docs, ADRs, contratos v0, templates, esqueletos, Compose, gate) | F0 | em andamento | documentação e contratos em elaboração na branch `f0/fundacao`; gate ainda não executado |
+| Fundação documental e técnica (docs, ADRs, contratos v0, templates, esqueletos, Compose, gate) | F0 | implementado | `./scripts/gate-local.sh` verde em 2026-12-19; docs, ADRs 0001–0011, schema v0, esqueletos e Compose versionados |
 | Spike de extração na Editalux (JavaParser × JDT, TS Compiler API, 3 fluxos) | F1 | planejado | — |
 | Análise Java/Spring, correlação backend, persistência e API de consulta | F2 | planejado | — |
 | Contas Google, fila/limites, ingestão ZIP e GitHub público | F3 | planejado | — |
