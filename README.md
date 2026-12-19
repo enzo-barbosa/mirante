@@ -1,0 +1,41 @@
+# Mirante
+
+Plataforma web de inteligência arquitetural e análise estática de sistemas: envia um projeto, entende a estrutura, navega pelos fluxos de operação e revisa achados de desempenho com evidência.
+
+> **Estado atual:** fundação documental e técnica (F0). Nenhuma funcionalidade de produto está implementada ainda. A fonte única de status é [docs/estado.md](docs/estado.md); o plano e o escopo estão em [docs/roadmap.md](docs/roadmap.md) e [docs/produto.md](docs/produto.md).
+
+## O que o produto será
+
+- Ingestão de repositório público do GitHub ou arquivo ZIP, com análise estática determinística de Spring Boot (Java/Maven), React (TypeScript/Vite) e migrations SQL/Flyway.
+- Mapa arquitetural navegável por níveis — módulos, tipos, endpoints, tabelas e serviços externos — e fluxo de cada operação com evidência em `arquivo:linha`.
+- Achados de desempenho conservadores, com premissas, confiança, receita de verificação e recomendação contextualizada.
+- Camada de IA que explica e responde perguntas citando apenas evidências validadas do modelo (sem substituir o núcleo determinístico).
+
+## Stack
+
+Java 21 · Spring Boot 4.2 · Maven Wrapper · React 19 · Vite 6 · TypeScript 5.7 · Node 24 (worker de análise) · PostgreSQL 17 · Docker.
+
+## Desenvolvimento local
+
+Requisitos: Java 21, Node 24 e Docker com Compose (para o banco local).
+
+```bash
+./scripts/gate-local.sh                 # gate obrigatório: backend + frontend + contratos
+
+docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (opcional nesta fase)
+docker compose --profile tools up -d pgadmin   # opcional: http://localhost:5050
+
+cd backend && ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health)
+cd frontend && npm install && npm run dev      # SPA em http://localhost:5174
+```
+
+Copie `.env.example` para `.env` apenas se precisar mudar portas ou credenciais locais; `.env` não é versionado.
+
+## Documentação
+
+- [docs/README.md](docs/README.md) — mapa técnico e matriz de autoridade (quem é dono de cada fato).
+- [AGENTS.md](AGENTS.md) — regras e mapa de leitura para assistentes de IA.
+- [docs/processo.md](docs/processo.md) — git, PRs, WIP=1, Issues, DoD e ADRs.
+- [docs/arquitetura/visao-geral.md](docs/arquitetura/visao-geral.md) — componentes, fronteiras e invariantes.
+
+Licença: [MIT](LICENSE).

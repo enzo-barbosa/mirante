@@ -1,0 +1,50 @@
+---
+status: ativo
+dono: documentacao
+atualizado: 2026-12-19
+revisar_quando: um documento dono nascer, morrer ou um fato mudar de dono
+---
+
+# Documentação — Mirante
+
+Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README da raiz](../README.md) é a vitrine; este arquivo diz onde cada fato mora. Regra central: **cada fato tem um único dono**; quando um fato aparece em outro lugar, é resumo ou link — o detalhe nunca é duplicado.
+
+## Matriz de autoridade
+
+| Fato | Dono único | Onde não repetir o detalhe |
+|---|---|---|
+| Problema, público, proposta, princípios, perímetro e métricas do MVP, não-objetivos | [produto.md](produto.md) | roadmap, README |
+| Ordem das fases, escopo in/out, "Ler antes", critérios de saída, docs que nascem por fase, itens pós-MVP | [roadmap.md](roadmap.md) | estado, produto, README |
+| Status atual por capacidade, limitações conhecidas, decisões em aberto | [estado.md](estado.md) | demais docs não afirmam status de implementação |
+| Git/PR, commits, WIP=1, Issues/Milestones, DoD, ADRs, revisão, retrospectiva | [processo.md](processo.md) | agentes, docs de domínio |
+| Workflow assistido por IA, pacote de tarefa (DoR), critérios de parada, disciplina de evidência, guardrails do agente | [agentes.md](agentes.md) | processo (só aponta), AGENTS.md (resumo) |
+| Vocabulário canônico, sinônimos proibidos, mapeamento schema (inglês) ↔ docs/UI (pt-BR) | [glossario.md](glossario.md) | todos os demais |
+| Componentes, fronteiras, stack, invariantes e fluxo de dados da arquitetura | [arquitetura/visao-geral.md](arquitetura/visao-geral.md) | README, ADRs (só a razão) |
+| Contrato semântico do modelo: nós, relações, fluxos, achados, evidência, derivação, confiança, versão | [arquitetura/modelo-arquitetural.md](arquitetura/modelo-arquitetural.md) + [contracts/schemas/model/v0/](../contracts/schemas/model/v0/) | demais docs citam o contrato, não o redefinem |
+| Estratégia de testes, corpus-ouro, fixtures, camadas de verificação e gate local | [qualidade/testes.md](qualidade/testes.md) | roadmap (só critérios de saída) |
+| Threat model, segredos, código não confiável, guardrails de segurança e checklist | [qualidade/seguranca.md](qualidade/seguranca.md) | agentes (só aponta) |
+| Linha de base de operação: log estruturado, request id, health | [qualidade/observabilidade.md](qualidade/observabilidade.md) | visao-geral (só aponta) |
+| Por que uma decisão estrutural foi tomada, consequências e alternativas descartadas | [adr/](adr/) | docs de domínio, roadmap, índice (só link e linha do que foi decidido) |
+| Instruções operacionais para agentes (ponto de entrada) | [AGENTS.md](../AGENTS.md) | aponta para processo/agentes; não duplica regra |
+| Snapshots datados de estudos, spikes e retrospectivas (não são donos de regra) | `docs/analises/` (quando existirem) | nenhum contrato, estado ou regra mora aqui |
+
+Os documentos de domínio citados nas decisões (analisadores, correlação, persistência, plataforma, ingestão, visualização, regras de desempenho, IA, operação) **nascem com a fase indicada no [roadmap.md](roadmap.md)**. Enquanto não existem, o contrato em vigor é o resumido no ADR correspondente; não criamos documentos vazios nem especulativos.
+
+## Regras da documentação
+
+- Todo documento em `docs/` tem frontmatter `status` (`ativo`, `proposta` ou `obsoleto`), `dono`, `atualizado` e `revisar_quando`. Documento `obsoleto` é marcado e retirado dos links; não fica como segunda verdade.
+- **Status de implementação não mora em prosa de domínio:** mora só em [estado.md](estado.md). O doc dono descreve o contrato e a maturidade (`proposta` até o primeiro teste/implementação validar).
+- **Um dono por fato.** Ao precisar de algo que já existe em outro doc, referencie com link; não copie a tabela, a lista ou o número. Se um fato mudou, atualize o dono no mesmo PR.
+- **Tamanho:** documento de domínio/qualidade deve caber em leitura dirigida — referência prática de até ~250–300 linhas. Passou disso, divide por subdomínio em vez de empilhar seções.
+- **Contrato executável vence prosa:** schema JSON, enum, registro de regras e catálogo de erros são versionados em código/`contracts/`; o doc explica a semântica e aponta para eles. Testes garantem que doc e contrato não divergem.
+- **Decisão estrutural → ADR novo**, curto (contexto, decisão, consequências, alternativas descartadas), com status e `revisar_quando`. ADR aceito não é reescrito: um novo o substitui e o antigo ganha `Substituído por ADR-XXXX`.
+- **Análise não é dona de regra.** Arquivos datados em `docs/analises/` registram o porquê de uma decisão/estudo; se contradisserem um doc dono, o dono vence e a análise é marcada como superada.
+- **Sem log de sessão de IA.** Histórico de mudanças vive em git/PR; o porquê estrutural em ADRs; o estado em `estado.md`.
+- **Mudança de processo** segue o mesmo fluxo (PR, justificativa, ajuste no doc dono); checagens automáticas nascem junto do primeiro artefato que verificam, não antes.
+
+## Ordem de leitura
+
+1. [AGENTS.md](../AGENTS.md) — regras duras e mapa de leitura por tipo de tarefa.
+2. Este mapa — descubra o dono do fato que você vai tocar.
+3. Doc dono + ADRs relacionados (a lista de "Ler antes" da fase está no roadmap).
+4. [estado.md](estado.md) — o que existe hoje, limitações e decisões em aberto.
