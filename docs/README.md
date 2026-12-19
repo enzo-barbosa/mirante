@@ -16,7 +16,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Problema, público, proposta, princípios, perímetro e métricas do MVP, não-objetivos | [produto.md](produto.md) | roadmap, README |
 | Ordem das fases, escopo in/out, "Ler antes", critérios de saída, docs que nascem por fase, itens pós-MVP | [roadmap.md](roadmap.md) | estado, produto, README |
 | Status atual por capacidade, limitações conhecidas, decisões em aberto | [estado.md](estado.md) | demais docs não afirmam status de implementação |
-| Git/PR, commits, WIP=1, Issues/Milestones, DoD, ADRs, revisão, retrospectiva | [processo.md](processo.md) | agentes, docs de domínio |
+| Git/PR, commits, WIP=1, Issues/Milestones, CI/GitHub Actions, varreduras, proteção da `main`, DoD, ADRs, revisão, retrospectiva | [processo.md](processo.md) | agentes, docs de domínio |
 | Workflow assistido por IA, pacote de tarefa (DoR), critérios de parada, disciplina de evidência, guardrails do agente | [agentes.md](agentes.md) | processo (só aponta), AGENTS.md (resumo) |
 | Vocabulário canônico, sinônimos proibidos, mapeamento schema (inglês) ↔ docs/UI (pt-BR) | [glossario.md](glossario.md) | todos os demais |
 | Componentes, fronteiras, stack, invariantes e fluxo de dados da arquitetura | [arquitetura/visao-geral.md](arquitetura/visao-geral.md) | README, ADRs (só a razão) |

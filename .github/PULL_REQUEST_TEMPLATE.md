@@ -13,7 +13,7 @@ Closes #
 - `docs/glossario.md`:
 - ADR:
 
-## Evidências (comandos e resultados reais)
+## Evidências (comandos, resultados reais e checks do CI)
 
 ```text
 ./scripts/gate-local.sh
@@ -22,7 +22,7 @@ Closes #
 
 ## Checklist (DoD — docs/processo.md)
 
-- [ ] Gate local verde (`./scripts/gate-local.sh`)
+- [ ] Gate local verde (`./scripts/gate-local.sh`) e CI do PR verde (checks obrigatórios)
 - [ ] Teste de regressão, ou fixtures positivas/negativas, para o comportamento novo
 - [ ] Contrato atualizado no doc dono no mesmo PR
 - [ ] `docs/estado.md` atualizado

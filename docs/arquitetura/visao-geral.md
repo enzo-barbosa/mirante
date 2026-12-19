@@ -38,7 +38,7 @@ Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Cad
 | `workers/ts/` (F5) | Lê o snapshot (TS/TSX) via TypeScript Compiler API e emite `facts.json` | Idem |
 | `frontend/` (SPA React) | Dashboard, submissão, visões do grafo/fluxo, achados, busca, painel de evidência, explicações da IA | Não calcula projeções de grafo nem valida citação |
 | `contracts/` | JSON Schemas versionados (modelo v0; fatos v0 nascem em F1/F2) | Não é cópia de DTO de UI |
-| `scripts/gate-local.sh` | Gate obrigatório: contratos, backend, frontend | Não substitui o pipeline remoto (F8) |
+| `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
 | `docs/` | Memória e contratos do projeto ([matriz de autoridade](../README.md)) | Não registra sessão de IA |
 
 Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma`, `ingestao` (F3); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8).
