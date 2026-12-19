@@ -12,6 +12,7 @@ revisar_quando: uma retrospectiva de fase apontar falha do processo, ou uma deci
 ## 1. Git e fluxo de trabalho
 
 - **`main` é a linha sempre verde e publicável.** Nada entra sem o gate local e o CI verdes.
+- **`main` protegida por ruleset ativo (F0.1):** PR obrigatório (sem aprovações obrigatórias — projeto solo), 8 checks obrigatórios, branch atualizada, sem force-push/delete e sem bypass; merge apenas por merge commit. Detalhes em § 5 · CI e proteção da `main`.
 - **Branch curta por tarefa**, criada a partir da `main` atualizada; nunca se trabalha direto na `main` (exceção única: o commit de bootstrap de um repositório ainda vazio).
 - **1 PR = 1 tarefa = 1 issue.** O PR é aberto mesmo em projeto solo: é o que dá revisão estruturada, histórico e evidência para o portfólio.
 - **Merge por merge commit** (preserva os commits atômicos da branch); branch apagada depois do merge. Sem `force-push` em histórico já publicado.
@@ -48,7 +49,8 @@ O gate tem duas pontas com os mesmos checks: o **local** (`./scripts/gate-local.
 - **Higiene de workflow:** `permissions: contents: read`; `concurrency` por workflow/ref cancela execução antiga; `timeout-minutes` por job; checkout sem credenciais persistidas; actions pinadas por **commit SHA** com versão no comentário (Dependabot atualiza); nenhum segredo nos workflows atuais.
 - **Varreduras de segurança:** `gitleaks.yml` varre o histórico completo em todo push/PR (`--redact --exit-code 1`; binário 8.30.1 verificado por SHA-256); `trivy.yml` procura vulnerabilidades CRITICAL/HIGH (ignore-unfixed) em `backend` e `frontend` + misconfig, semanalmente e em push/PR; `codeql.yml` analisa `java-kotlin` (build manual em `backend/`) e `javascript-typescript` em push/PR/semana — gratuito em repositório público. Todos com `permissions` mínimas, `concurrency`, timeout e actions pinadas por SHA.
 - **Dependabot:** atualização semanal (Maven em `/backend`, npm em `/frontend`, GitHub Actions em `/`), agrupada em minor/patch, sem auto-merge; PR do Dependabot passa pelo CI normal e pela revisão do dono.
-- **Proteção da `main`:** entra em F0.1c (PR + checks obrigatórios + branch atualizada + sem bypass) e postura do Actions (aprovação para workflows de forks/colaboradores externos). Até F0.1c, o CI e as varreduras rodam, mas a `main` ainda não está bloqueada.
+- **Proteção da `main` (F0.1c):** ruleset ativo na branch padrão — PR obrigatório (0 aprovações obrigatórias; projeto solo não aprova o próprio PR), checks obrigatórios `contracts`, `docs`, `backend`, `frontend`, `gitleaks`, `trivy-fs`, `codeql-java` e `codeql-js`, branch atualizada antes do merge (`strict`), sem force-push nem delete, **sem bypass**, merge apenas por merge commit. PR de fork também passa pelos checks; workflow de fork só roda após aprovação.
+- **Postura do Actions:** `GITHUB_TOKEN` com permissão padrão read-only, Actions não cria nem aprova PRs, aprovação obrigatória para workflows de todos os colaboradores externos/forks, `delete_branch_on_merge` ligado; nenhum segredo nos workflows atuais.
 - **Publicidade e forks:** repositório público ⇒ PRs de forks rodam com token somente leitura e sem segredos; nada de `pull_request_target` executando código do PR com segredos; aprovação para workflows de colaboradores externos é configurada em F0.1c.
 
 Um item está pronto (DoD) quando:

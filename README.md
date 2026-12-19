@@ -1,10 +1,13 @@
 # Mirante
 
 [![CI](https://github.com/enzo-barbosa/mirante/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/enzo-barbosa/mirante/actions/workflows/ci.yml)
+[![gitleaks](https://github.com/enzo-barbosa/mirante/actions/workflows/gitleaks.yml/badge.svg?branch=main)](https://github.com/enzo-barbosa/mirante/actions/workflows/gitleaks.yml)
+[![Trivy](https://github.com/enzo-barbosa/mirante/actions/workflows/trivy.yml/badge.svg?branch=main)](https://github.com/enzo-barbosa/mirante/actions/workflows/trivy.yml)
+[![CodeQL](https://github.com/enzo-barbosa/mirante/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/enzo-barbosa/mirante/actions/workflows/codeql.yml)
 
 Plataforma web de inteligência arquitetural e análise estática de sistemas: envia um projeto, entende a estrutura, navega pelos fluxos de operação e revisa achados de desempenho com evidência.
 
-> **Estado atual:** fundação documental e técnica (F0). Nenhuma funcionalidade de produto está implementada ainda. A fonte única de status é [docs/estado.md](docs/estado.md); o plano e o escopo estão em [docs/roadmap.md](docs/roadmap.md) e [docs/produto.md](docs/produto.md).
+> **Estado atual:** fundação documental e técnica (F0) e CI público com proteção da `main` (F0.1). Nenhuma funcionalidade de produto está implementada ainda. A fonte única de status é [docs/estado.md](docs/estado.md); o plano e o escopo estão em [docs/roadmap.md](docs/roadmap.md) e [docs/produto.md](docs/produto.md).
 
 ## O que o produto será
 
