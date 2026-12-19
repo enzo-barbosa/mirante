@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mirante:schema:model:v0",
+  "title": "Mirante Architecture Model v0",
+  "description": "Contrato canônico de uma AnalysisRun. Semântica e invariantes em docs/arquitetura/modelo-arquitetural.md; o schema é a forma executável.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "modelVersion",
+    "nodes",
+    "edges",
+    "flows",
+    "findings",
+    "evidence",
+    "diagnostics",
+    "coverage"
+  ],
+  "properties": {
+    "modelVersion": { "const": "v0" },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/Node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/Edge" } },
+    "flows": { "type": "array", "items": { "$ref": "#/$defs/Flow" } },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
+    "evidence": { "type": "array", "items": { "$ref": "#/$defs/Evidence" } },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/Diagnostic" } },
+    "coverage": { "$ref": "#/$defs/Coverage" }
+  },
+  "$defs": {
+    "Key": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "EvidenceRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "NodeKind": {
+      "description": "Kind de nó. message_channel está reservado para o futuro e não faz parte do v0.",
+      "enum": [
+        "module",
+        "type",
+        "function",
+        "ui_component",
+        "endpoint",
+        "table",
+        "external_service",
+        "unresolved"
+      ]
+    },
+    "EdgeKind": {
+      "enum": [
+        "depends_on",
+        "extends",
+        "implements",
+        "calls",
+        "handled_by",
+        "http_calls",
+        "reads",
+        "writes",
+        "maps_to",
+        "calls_external",
+        "renders"
+      ]
+    },
+    "Derivation": {
+      "description": "Como o nó/relação foi obtido: direct = constatado na sintaxe/configuração; resolved = resolução semântica; inferred = correlação heurística versionada; observed_runtime = overlay futuro.",
+      "enum": ["direct", "resolved", "inferred", "observed_runtime"]
+    },
+    "Confidence": {
+      "description": "Confiança qualitativa da detecção estática; separada de categoria e impacto.",
+      "enum": ["high", "medium", "low"]
+    },
+    "FindingCategory": {
+      "description": "hypothesis é reservada ao runtime e não é emitida no MVP.",
+      "enum": ["structural_fact", "risk_pattern", "opportunity", "hypothesis"]
+    },
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "kind", "name", "derivation", "evidenceIds"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "kind": { "$ref": "#/$defs/NodeKind" },
+        "name": { "type": "string", "minLength": 1 },
+        "qualifiedName": { "type": "string" },
+        "language": { "type": "string" },
+        "moduleKey": { "type": ["string", "null"] },
+        "parentKey": { "type": ["string", "null"] },
+        "layer": { "type": ["string", "null"] },
+        "derivation": { "$ref": "#/$defs/Derivation" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
+        "evidenceIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/EvidenceRef" }
+        },
+        "metadata": { "type": "object", "default": {} }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "kind",
+        "fromKey",
+        "toKey",
+        "discriminator",
+        "derivation",
+        "evidenceIds"
+      ],
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "kind": { "$ref": "#/$defs/EdgeKind" },
+        "fromKey": { "$ref": "#/$defs/Key" },
+        "toKey": { "$ref": "#/$defs/Key" },
+        "discriminator": {
+          "type": "string",
+          "description": "Desempata ocorrências semanticamente distintas do mesmo par/kind; string vazia quando não há distinção.",
+          "default": ""
+        },
+        "derivation": { "$ref": "#/$defs/Derivation" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
+        "heuristicId": { "type": "string", "minLength": 1 },
+        "heuristicVersion": { "type": "string", "minLength": 1 },
+        "attributes": { "type": "object", "default": {} },
+        "evidenceIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/EvidenceRef" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "derivation": { "const": "inferred" } },
+            "required": ["derivation"]
+          },
+          "then": {
+            "required": ["confidence", "heuristicId", "heuristicVersion"]
+          }
+        }
+      ]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "startLine",
+        "startCol",
+        "endLine",
+        "endCol",
+        "sourceType",
+        "producerType",
+        "producerId",
+        "producerVersion"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/EvidenceRef" },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Caminho relativo ao snapshot (sem barra inicial, sem '..', sem barra invertida)."
+        },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startCol": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endCol": { "type": "integer", "minimum": 1 },
+        "sourceType": { "enum": ["code", "config", "migration", "manifest"] },
+        "producerType": { "enum": ["adapter", "correlator", "rule"] },
+        "producerId": { "type": "string", "minLength": 1 },
+        "producerVersion": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    },
+    "FlowStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stepKey",
+        "parentStepKey",
+        "nodeKey",
+        "viaEdgeKey",
+        "depth",
+        "branchIndex",
+        "isPrimary",
+        "cycleTargetStepKey"
+      ],
+      "properties": {
+        "stepKey": { "type": "string", "minLength": 1 },
+        "parentStepKey": { "type": ["string", "null"] },
+        "nodeKey": { "$ref": "#/$defs/Key" },
+        "viaEdgeKey": { "type": ["string", "null"] },
+        "depth": { "type": "integer", "minimum": 0 },
+        "branchIndex": { "type": "integer", "minimum": 0 },
+        "isPrimary": { "type": "boolean" },
+        "cycleTargetStepKey": { "type": ["string", "null"] }
+      }
+    },
+    "Flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "entryNodeKey", "scope", "builderVersion", "truncated", "steps"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "entryNodeKey": { "$ref": "#/$defs/Key" },
+        "scope": { "enum": ["backend", "e2e"] },
+        "builderVersion": { "type": "string", "minLength": 1 },
+        "truncated": { "type": "boolean" },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/FlowStep" } }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "ruleId",
+        "ruleVersion",
+        "category",
+        "confidence",
+        "title",
+        "summary",
+        "anchors",
+        "evidenceIds",
+        "assumptions",
+        "verification",
+        "recommendation",
+        "refutation",
+        "inputs"
+      ],
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "ruleId": { "type": "string", "pattern": "^[A-Z]+-[0-9]{3}$" },
+        "ruleVersion": { "type": "string", "minLength": 1 },
+        "category": { "$ref": "#/$defs/FindingCategory" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
+        "title": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 },
+        "anchors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nodeKeys", "edgeKeys", "flowKeys"],
+          "properties": {
+            "nodeKeys": { "type": "array", "items": { "$ref": "#/$defs/Key" } },
+            "edgeKeys": { "type": "array", "items": { "$ref": "#/$defs/Key" } },
+            "flowKeys": { "type": "array", "items": { "$ref": "#/$defs/Key" } }
+          }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/EvidenceRef" }
+        },
+        "assumptions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "verification": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "recommendation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "expectedBenefit", "risks"],
+          "properties": {
+            "action": { "type": "string", "minLength": 1 },
+            "expectedBenefit": { "type": "string", "minLength": 1 },
+            "risks": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "refutation": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "inputs": { "type": "object" }
+      }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message", "producerId", "producerVersion"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "message": { "type": "string", "minLength": 1 },
+        "producerId": { "type": "string", "minLength": 1 },
+        "producerVersion": { "type": "string", "minLength": 1 },
+        "path": { "type": "string" },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startCol": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endCol": { "type": "integer", "minimum": 1 },
+        "details": { "type": "object" }
+      }
+    },
+    "Coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metrics"],
+      "properties": {
+        "metrics": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

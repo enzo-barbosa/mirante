@@ -1,0 +1,47 @@
+name: mirante
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mirante}
+      POSTGRES_USER: ${POSTGRES_USER:-mirante}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mirante}
+    ports:
+      - "${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mirante} -d ${POSTGRES_DB:-mirante}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mirante
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-dev@mirante.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-mirante}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - mirante
+
+volumes:
+  pg_data:
+  pgadmin_data:
+
+networks:
+  mirante:
+    driver: bridge

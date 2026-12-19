@@ -1,0 +1,65 @@
+---
+status: ativo
+dono: glossario
+atualizado: 2026-12-19
+revisar_quando: um termo canônico novo nascer ou um termo mudar de nome/definição
+---
+
+# Glossário canônico — Mirante
+
+Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API/código usam o nome em inglês; valores de enum do schema são em inglês e mapeados aqui.** Termo novo ou renomeação exige verbete neste arquivo no mesmo PR — e ADR se for estrutural. Não introduza sinônimo fora desta tabela; "não usar" lista termos proibidos em contrato e prosa normativa.
+
+## Termos
+
+| Termo (docs/UI) | Schema/código | Definição | Não usar |
+|---|---|---|---|
+| Usuário | `User` (tabela `app_user`) | Conta autenticada via Google que é dona de projetos | "cliente", "tenant" |
+| Projeto | `Project` | Contêiner lógico do usuário; agrupa snapshots e análises | "repositório" como sinônimo de projeto |
+| Snapshot | `Snapshot` | Retrato imutável dos arquivos analisados (hash de conteúdo + commit/ref quando GitHub) | "versão", "branch" |
+| Análise | `AnalysisRun` | Execução imutável e versionada do pipeline sobre um snapshot | "rodada", "run", "job" como sinônimo de análise |
+| Modelo arquitetural | `ArchitectureModel` | Conjunto canônico de nós, relações e fluxos de uma análise, com versão de schema | "grafo" genérico |
+| Módulo | `Module` (`node.kind`) | Agrupamento estrutural de nível superior derivado da estrutura do projeto | "pacote" como sinônimo de módulo |
+| Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |
+| Função | `Function` (`node.kind`) | Método Java ou função TypeScript | "método" para o kind genérico |
+| Componente de UI | `ui_component` (`node.kind`) | Componente React (função que retorna JSX) | "componente" isolado (ambíguo) |
+| Endpoint | `Endpoint` (`node.kind`) | Operação HTTP exposta pelo backend | "rota" (reservado à rota do frontend), "URI" |
+| Tabela | `Table` (`node.kind`) | Tabela do banco | "entidade" (é o `type` JPA) |
+| Serviço externo | `external_service` (`node.kind`) | Sistema externo integrado (API, e-mail, pagamento, storage, governo) | "API externa" como kind |
+| Não resolvido | `Unresolved` (`node.kind`) | Alvo que não foi resolvido, com motivo e dica da expressão original | "desconhecido", "erro" |
+| Nó | `Node` | Unidade do grafo com `kind`, `key`, atributos, derivação e evidência | "elemento", "objeto", "vértice" |
+| Relação | `Edge` | Vínculo direcionado e semanticamente tipado entre dois nós | "aresta", "conexão", "link" |
+| Ponto de entrada | `Entrypoint` (atributo/capacidade) | Nó que pode iniciar fluxo: endpoint ou origem de chamada HTTP no frontend | "entrada" genérica |
+| Fluxo | `Flow` | Subgrafo derivado em DAG que representa o caminho de uma operação a partir de um ponto de entrada | "trilha", "jornada"; "caminho" é uma sequência dentro do fluxo |
+| Passo do fluxo | `FlowStep` | Nó alcançado em um fluxo, com aresta de entrada, profundidade e ramo | "etapa" |
+| Achado | `Finding` | Observação produzida por regra determinística versionada, com categoria, confiança, âncoras, evidência e verificação | "alerta", "insight", "problema"; "recomendação" é campo |
+| Recomendação | `recommendation` (campo do achado) | Ação, benefício esperado e riscos sugeridos por uma regra | usar como sinônimo de achado |
+| Explicação | `Explanation` | Texto gerado por IA, ancorado em evidências de uma análise; não é fato nem achado | "resposta" como contrato, "análise" |
+| Evidência | `Evidence` | Referência verificável a um local do snapshot (arquivo + span) e ao produtor que a gerou | "prova", "fonte" |
+| Trecho | `Snippet` | Texto extraído do snapshot delimitado por um span de evidência | "código" genérico |
+| Citação | `Citation` | Referência que a IA faz a uma evidência existente na resposta | usar para Evidência |
+| Derivação | `derivation` | Como um nó/relação foi obtido (ver tabela de valores abaixo) | "origem", "tipo" |
+| Confiança | `confidence` | Grau qualitativo da detecção estática (`high`/`medium`/`low`); separado de categoria e impacto | confundir com impacto ou categoria |
+| Heurística | `Heuristic` | Correlação inferida versionada (`id` + versão), ex.: vínculo de URL | "regra" |
+| Regra | `Rule` | Detector determinístico e versionado de achados (`ruleId`, `ruleVersion`, `rulesetVersion`) | "heurística" |
+| Diagnóstico | `Diagnostic` | Registro de limite da análise (arquivo ignorado, parse falhou, regra falhou, alvo não resolvido) com código | "erro" (reservado a falha de execução) |
+| Cobertura | `Coverage` | Métricas calculadas de uma análise (arquivos, endpoints, chamadas resolvidas, vínculos, entidades, unresolved) | número digitado à mão |
+| Camada | `layer` (atributo) | Papel arquitetural derivado do nó (ex.: controller, service, repository, ui) | "camada" como tipo de nó |
+| Componente | — (sem kind) | Palavra ambígua: em contrato use `ui_component`, `type` ou `function` conforme o caso | usar em contrato/schema |
+
+## Valores canônicos de enum
+
+| Conceito | Valor no schema | Termo em docs/UI |
+|---|---|---|
+| Derivação (nó/relação) | `direct` | constatado (sintaxe/configuração lida diretamente) |
+| Derivação (nó/relação) | `resolved` | resolvido (resolução semântica de símbolo/tipo) |
+| Derivação (nó/relação) | `inferred` | inferido (correlação heuristicamente versionada) |
+| Derivação (nó/relação) | `observed_runtime` | observado em runtime (overlay futuro; não produzido no MVP) |
+| Confiança | `high` / `medium` / `low` | alta / média / baixa (`low` não emite achado) |
+| Categoria de achado | `structural_fact` | fato estrutural |
+| Categoria de achado | `risk_pattern` | padrão de risco |
+| Categoria de achado | `opportunity` | oportunidade |
+| Categoria de achado | `hypothesis` | hipótese (reservada ao runtime; não emitida no MVP) |
+| Severidade de diagnóstico | `info` / `warning` / `error` | informativo / aviso / erro (do diagnóstico, não da análise) |
+| Escopo de fluxo | `backend` / `e2e` | fluxo backend / fluxo ponta a ponta |
+
+Kinds de nó, kinds de relação, campos e regras (ex.: `PERF-001`) são definidos no [modelo arquitetural](arquitetura/modelo-arquitetural.md), no schema em `contracts/schemas/model/v0/` e no doc de regras; este glossário é dono apenas do nome canônico e da tradução.

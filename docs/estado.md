@@ -1,0 +1,43 @@
+---
+status: ativo
+dono: estado
+atualizado: 2026-12-19
+revisar_quando: todo PR que mudar uma capacidade, limitação conhecida ou decisão em aberto
+---
+
+# Estado atual — Mirante
+
+Fonte única de status de implementação. O [roadmap](roadmap.md) diz o que está planejado; aqui está o que existe **hoje** e a evidência. Se outro documento divergir sobre status, este arquivo vence e o outro é corrigido.
+
+Estados: `planejado` · `em andamento` · `implementado` · `parcial` (com a lacuna descrita em Limitações).
+
+## Capacidades
+
+| Capacidade | Fase | Estado | Evidência |
+|---|---|---|---|
+| Fundação documental e técnica (docs, ADRs, contratos v0, templates, esqueletos, Compose, gate) | F0 | implementado | `./scripts/gate-local.sh` verde em 2026-12-19; docs, ADRs 0001–0011, schema v0, esqueletos e Compose versionados |
+| Spike de extração na Editalux (JavaParser × JDT, TS Compiler API, 3 fluxos) | F1 | planejado | — |
+| Análise Java/Spring, correlação backend, persistência e API de consulta | F2 | planejado | — |
+| Contas Google, fila/limites, ingestão ZIP e GitHub público | F3 | planejado | — |
+| Frontend explorador (visão geral, módulo, exploração, fluxo, busca, painel) | F4 | planejado | — |
+| Adapter React/TS e vínculo cross-stack ponta a ponta | F5 | planejado | — |
+| Motor de regras `PERF-001`…`PERF-005` e achados | F6 | planejado | — |
+| Camada de IA com citações validadas (MVP-2) | F7 | planejado | — |
+| Publicação na VPS, backups, runbook e operação | F8 | planejado | — |
+
+## Limitações conhecidas
+
+- O backend só expõe a linha de base operacional (health, log estruturado, request id); não há endpoint de produto, persistência, migration nem ingestão.
+- O frontend é apenas o esqueleto de build/teste; não conversa com o backend.
+- O `docker-compose.yml` prepara o PostgreSQL 17 e o pgAdmin opcional, mas o backend ainda não se conecta ao banco.
+- Não há Dockerfile de runtime nem pipeline remoto de CI ainda; o gate obrigatório é `./scripts/gate-local.sh` (imagem e pipeline entram em F8, salvo antecipação registrada em ADR).
+- O spike de extração (F1) ainda não foi executado: a biblioteca de parsing Java e o contrato de fatos não estão escolhidos/fechados.
+
+## Decisões em aberto
+
+Nenhuma bloqueia F0/F1. As decisões pós-spike/calibração estão registradas nos ADRs correspondentes e serão fechadas com novo ADR:
+
+- **Parser Java e runtime dos analisadores:** JavaParser × JDT será decidido no spike de F1 (ADR-0003/0004 dão o contrato; o ADR do parser nasce em F1).
+- **Biblioteca de grafo:** React Flow + ELK é a escolha inicial (ADR-0010); o spike de F4 valida o orçamento de desempenho e Cytoscape é o fallback apenas do modo grafo, se necessário.
+- **Números iniciais:** limites da plataforma (ADR-0008) e orçamentos de desempenho ([produto.md](produto.md)) são metas calibráveis em F1 e F8.
+- **Consentimento, cotas e provedor de IA:** direção em ADR-0007; o contrato detalhado nasce com `arquitetura/ia.md` em F7.
