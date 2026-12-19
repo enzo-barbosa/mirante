@@ -1,28 +1,24 @@
 #!/usr/bin/env bash
-# Gate local obrigatório antes de cada PR (docs/processo.md § Qualidade e DoD).
-# Cobre: contratos JSON, backend (Maven verify) e frontend (lint, testes, build).
+# Gate local obrigatório antes de cada PR (docs/processo.md § CI e proteção da main).
+# Roda os mesmos scripts/check-* usados pelos jobs do CI; o CI é o gate remoto.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-echo "==> Contratos: JSON válido"
-for f in contracts/schemas/model/v0/*.json; do
-  [ -e "$f" ] || { echo "nenhum schema encontrado em contracts/schemas/model/v0" >&2; exit 1; }
-  node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$f"
-done
-echo "    ok"
+echo "==> [1/4] Contratos e configuração"
+./scripts/check-contracts.sh
 
-echo "==> Backend: ./mvnw verify"
-(cd backend && ./mvnw -q verify)
+echo "==> [2/4] Documentação"
+node scripts/check-docs.mjs
 
-echo "==> Frontend: lint, testes e build"
-cd frontend
-if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
-  npm ci --no-audit --no-fund
+echo "==> [3/4] Backend"
+./scripts/check-backend.sh
+
+echo "==> [4/4] Frontend"
+if [ ! -d frontend/node_modules ] || [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]; then
+  (cd frontend && npm ci --no-audit --no-fund)
 fi
-npm run lint
-npm test
-npm run build
+./scripts/check-frontend.sh
 
 echo "Gate local verde."
