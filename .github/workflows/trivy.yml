@@ -27,13 +27,26 @@ jobs:
         with:
           persist-credentials: false
 
-      # O backend é Maven (backend/pom.xml) e o frontend npm (frontend/package-lock.json);
-      # scan por diretório garante que os dois ecossistemas são cobertos.
+      # O backend e o worker Java são Maven (backend/pom.xml, workers/java/pom.xml) e o frontend npm
+      # (frontend/package-lock.json); scan por diretório cobre os três ecossistemas.
       - name: Trivy — vulnerabilidades do backend
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: backend
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
+
+      - name: Trivy — vulnerabilidades do worker Java
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: workers/java
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true

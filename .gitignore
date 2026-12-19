@@ -6,6 +6,7 @@
 
 # Java / Maven
 backend/target/
+workers/java/target/
 *.class
 *.jar
 !.mvn/wrapper/maven-wrapper.jar

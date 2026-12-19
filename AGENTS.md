@@ -28,7 +28,7 @@ Os documentos de domínio nascem com a fase indicada em [docs/roadmap.md](docs/r
 | Tipo de tarefa | Ler também |
 |---|---|
 | Documentação e método | `docs/processo.md`, `docs/agentes.md`, ADR-0011 |
-| Backend, análise, persistência | `docs/arquitetura/visao-geral.md`, `docs/arquitetura/modelo-arquitetural.md`, `docs/glossario.md`, ADR-0003/0004/0005 |
+| Backend, análise, persistência | `docs/arquitetura/visao-geral.md`, `docs/arquitetura/modelo-arquitetural.md`, `docs/arquitetura/analisadores.md`, `docs/glossario.md`, ADR-0003/0004/0005 |
 | Plataforma e ingestão | ADR-0008/0009 e, quando existirem, `plataforma.md` e `ingestao.md` |
 | Frontend e visualização | ADR-0010, `docs/qualidade/seguranca.md` e, quando existir, `visualizacao.md` |
 | Regras e achados | ADR-0006, `docs/arquitetura/modelo-arquitetural.md` e, quando existir, `regras-desempenho.md` |
@@ -37,6 +37,6 @@ Os documentos de domínio nascem com a fase indicada em [docs/roadmap.md](docs/r
 
 ## Ferramentas
 
-- Java 21; Maven Wrapper em `backend/` (`./mvnw`); Node 24 e npm em `frontend/`; PostgreSQL 17 via `docker compose` (porta 5435).
+- Java 21; Maven Wrapper em `backend/` e `workers/java/` (`./mvnw`); Node 24 e npm em `frontend/`; PostgreSQL 17 via `docker compose` (porta 5435).
 - Gate local (mesmos checks do CI): `./scripts/gate-local.sh`; CI: `.github/workflows/ci.yml` no GitHub Actions.
 - Backlog e milestones no GitHub; template de tarefa em `.github/ISSUE_TEMPLATE/tarefa.md`.

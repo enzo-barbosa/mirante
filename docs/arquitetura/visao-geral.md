@@ -34,11 +34,11 @@ Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Cad
 | Componente | Responsabilidade | Não faz |
 |---|---|---|
 | `backend/` (Spring Boot) | API REST, contas/sessão/CSRF, orquestrador e fila no banco (`analysis_run`), ingestão ZIP/GitHub, validação de contratos, correlação, persistência, regras, orquestração da IA | Não executa código do projeto analisado; não contém regra de UI nem prompt solto |
-| `workers/java/` (F2) | Lê o snapshot (Java/Spring/SQL/config) e emite `facts.json` com evidência e diagnósticos | Não correlaciona, não acessa banco/rede, não recebe segredos do servidor |
+| `workers/java/` (F2) | Lê o snapshot (Java/Spring/SQL/config) e emite `facts.json` com evidência e diagnósticos; contrato em [analisadores.md](analisadores.md) | Não correlaciona, não acessa banco/rede, não recebe segredos do servidor |
 | `workers/ts/` (F5) | Lê o snapshot (TS/TSX) via TypeScript Compiler API e emite `facts.json` | Idem |
 | `frontend/` (SPA React) | Dashboard, submissão, visões do grafo/fluxo, achados, busca, painel de evidência, explicações da IA | Não calcula projeções de grafo nem valida citação |
-| `contracts/` | JSON Schemas versionados (modelo v0; fatos v0 nascem em F1/F2) | Não é cópia de DTO de UI |
-| `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
+| `contracts/` | JSON Schemas versionados (modelo v0 e fatos v0) | Não é cópia de DTO de UI |
+| `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend + worker Java, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
 | `docs/` | Memória e contratos do projeto ([matriz de autoridade](../README.md)) | Não registra sessão de IA |
 
 Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma`, `ingestao` (F3); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8).
