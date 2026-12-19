@@ -18,7 +18,7 @@ O gate tem duas pontas com os mesmos checks:
 
 A saída real do gate local e o resultado do CI vão no corpo do PR. O gate é obrigatório mesmo em projeto solo; o CI é o gate de merge. Se uma checagem nova nascer, ela entra nos scripts `check-*` junto do primeiro artefato que verifica — e as duas pontas a herdam.
 
-**Estado em F0/F0.1b:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos arquivos de schema; frontend tem teste de renderização do esqueleto; documentação tem verificação de frontmatter e links relativos; o CI roda esses checks e as varreduras de segurança (`gitleaks`, Trivy fs, CodeQL) com Dependabot ativo. Não há teste de produto porque não há produto ainda.
+**Estado em F0/F0.1:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos arquivos de schema; frontend tem teste de renderização do esqueleto; documentação tem verificação de frontmatter e links relativos; o CI roda esses checks e as varreduras de segurança (`gitleaks`, Trivy fs, CodeQL) com Dependabot ativo, e a `main` exige os 8 checks obrigatórios via ruleset. Não há teste de produto porque não há produto ainda.
 
 ## 2. Camadas de verificação
 
