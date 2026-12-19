@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mirante:schema:facts:v0",
+  "title": "Mirante Analyzer Facts v0",
+  "description": "Contrato provisório de fatos normalizados emitidos por worker de linguagem (spike F1). Fatos são determinísticos (sem tempo/aleatório) e passam por correlação antes do modelo canônico (docs/arquitetura/modelo-arquitetural.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "factsVersion",
+    "workerId",
+    "workerVersion",
+    "language",
+    "nodes",
+    "edges",
+    "httpCalls",
+    "diagnostics"
+  ],
+  "properties": {
+    "factsVersion": { "const": "v0" },
+    "workerId": { "type": "string", "minLength": 1 },
+    "workerVersion": { "type": "string", "minLength": 1 },
+    "language": { "enum": ["java", "typescript"] },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/NodeFact" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeFact" } },
+    "httpCalls": { "type": "array", "items": { "$ref": "#/$defs/HttpCallFact" } },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/Diagnostic" } }
+  },
+  "$defs": {
+    "NodeKind": {
+      "description": "Subconjunto de kinds de nó (modelo v0) que um worker pode emitir. message_channel é reservado.",
+      "enum": [
+        "module",
+        "type",
+        "function",
+        "ui_component",
+        "endpoint",
+        "table",
+        "external_service",
+        "unresolved"
+      ]
+    },
+    "EdgeKind": {
+      "description": "Relações que workers de linguagem emitem. http_calls não é emitida como aresta: o frontend emite HttpCallFact e a correlação cria a aresta http_calls para o endpoint.",
+      "enum": [
+        "depends_on",
+        "extends",
+        "implements",
+        "calls",
+        "handled_by",
+        "reads",
+        "writes",
+        "maps_to",
+        "calls_external",
+        "renders"
+      ]
+    },
+    "Derivation": {
+      "enum": ["direct", "resolved", "inferred"]
+    },
+    "Confidence": {
+      "enum": ["high", "medium", "low"]
+    },
+    "UrlKind": {
+      "enum": ["literal", "template", "dynamic"]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "startLine", "startCol", "endLine", "endCol", "sourceType"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "Caminho relativo ao snapshot, sem '..' nem barra inicial." },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startCol": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endCol": { "type": "integer", "minimum": 1 },
+        "sourceType": { "enum": ["code", "config", "migration", "manifest"] },
+        "note": { "type": "string" }
+      }
+    },
+    "NodeFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "kind", "name", "derivation", "evidence"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "kind": { "$ref": "#/$defs/NodeKind" },
+        "name": { "type": "string", "minLength": 1 },
+        "qualifiedName": { "type": "string" },
+        "language": { "type": "string" },
+        "moduleKey": { "type": ["string", "null"] },
+        "parentKey": { "type": ["string", "null"] },
+        "derivation": { "$ref": "#/$defs/Derivation" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
+        "metadata": { "type": "object", "default": {} },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } }
+      }
+    },
+    "EdgeFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "kind", "fromKey", "toKey", "discriminator", "derivation", "evidence"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "kind": { "$ref": "#/$defs/EdgeKind" },
+        "fromKey": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "toKey": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "discriminator": { "type": "string", "default": "" },
+        "derivation": { "$ref": "#/$defs/Derivation" },
+        "confidence": { "$ref": "#/$defs/Confidence" },
+        "heuristicId": { "type": "string", "minLength": 1 },
+        "heuristicVersion": { "type": "string", "minLength": 1 },
+        "attributes": { "type": "object", "default": {} },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "derivation": { "const": "inferred" } },
+            "required": ["derivation"]
+          },
+          "then": {
+            "required": ["confidence", "heuristicId", "heuristicVersion"]
+          }
+        }
+      ]
+    },
+    "HttpCallFact": {
+      "description": "Call site HTTP do frontend (ou cliente HTTP): a correlação normaliza e liga ao endpoint. `url` usa `{}` para partes dinâmicas quando estático; `dynamic` quando nem o template é extraível.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["callerKey", "httpMethod", "url", "urlKind", "evidence"],
+      "properties": {
+        "callerKey": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "httpMethod": { "enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "REQUEST"] },
+        "url": { "type": "string", "minLength": 1 },
+        "urlKind": { "$ref": "#/$defs/UrlKind" },
+        "rawExpression": { "type": "string" },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } }
+      }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "message": { "type": "string", "minLength": 1 },
+        "path": { "type": "string" },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startCol": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endCol": { "type": "integer", "minimum": 1 },
+        "details": { "type": "object" }
+      }
+    }
+  }
+}
