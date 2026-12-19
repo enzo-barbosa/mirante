@@ -8,14 +8,14 @@ cd "$ROOT"
 
 echo "==> Contratos: JSON válido"
 found=0
-for f in contracts/schemas/model/v0/*.json; do
-  [ -e "$f" ] || {
-    echo "nenhum schema encontrado em contracts/schemas/model/v0" >&2
-    exit 1
-  }
+while IFS= read -r f; do
   python3 -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f"
   found=$((found + 1))
-done
+done < <(find contracts/schemas -type f -name '*.json' | sort)
+if [ "$found" -eq 0 ]; then
+  echo "nenhum schema encontrado em contracts/schemas" >&2
+  exit 1
+fi
 echo "    $found schema(s) ok"
 
 echo "==> Infra: docker compose config"
