@@ -7,7 +7,7 @@
 
 Plataforma web de inteligência arquitetural e análise estática de sistemas: envia um projeto, entende a estrutura, navega pelos fluxos de operação e revisa achados de desempenho com evidência.
 
-> **Estado atual:** fundação documental e técnica (F0) e CI público com proteção da `main` (F0.1). Nenhuma funcionalidade de produto está implementada ainda. A fonte única de status é [docs/estado.md](docs/estado.md); o plano e o escopo estão em [docs/roadmap.md](docs/roadmap.md) e [docs/produto.md](docs/produto.md).
+> **Estado atual:** a fonte única de status de implementação é [docs/estado.md](docs/estado.md); o plano e o escopo estão em [docs/roadmap.md](docs/roadmap.md) e [docs/produto.md](docs/produto.md).
 
 ## O que o produto será
 
@@ -25,7 +25,7 @@ Java 21 · Spring Boot 4.2 · Maven Wrapper · React 19 · Vite 6 · TypeScript 
 Requisitos: Java 21, Node 24 e Docker com Compose (para o banco local).
 
 ```bash
-./scripts/gate-local.sh                 # gate local: contratos, docs, backend, frontend (mesmos checks do CI)
+./scripts/gate-local.sh                 # gate local: contratos, docs, backend, worker Java, frontend (mesmos checks do CI)
 
 docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (opcional nesta fase)
 docker compose --profile tools up -d pgadmin   # opcional: http://localhost:5050
