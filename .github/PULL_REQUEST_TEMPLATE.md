@@ -22,6 +22,8 @@ Closes #
 
 ## Checklist (DoD — docs/processo.md)
 
+> Revisão e merge são do dono do repositório. O agente que abriu o PR para aqui e não executa merge (`docs/processo.md` § 6).
+
 - [ ] Gate local verde (`./scripts/gate-local.sh`) e CI do PR verde (checks obrigatórios)
 - [ ] Teste de regressão, ou fixtures positivas/negativas, para o comportamento novo
 - [ ] Contrato atualizado no doc dono no mesmo PR

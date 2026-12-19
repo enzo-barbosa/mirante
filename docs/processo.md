@@ -69,6 +69,7 @@ Checagens que máquina consegue fazer entram no gate **junto do primeiro artefat
 
 ## 6. Revisão e merge
 
+- **Merge é ato exclusivo do dono do repositório.** Agente de IA ou automação nunca executa merge de PR, fecha/reabre PR ou dispara re-run de workflow sem pedido explícito do dono para aquele PR. Confirmar plano ou receber “pode começar” autoriza implementar e abrir o PR — não mergear. Exceção: instrução explícita do dono para o PR específico (ex.: “pode mergear #N”), com gate local e checks obrigatórios verdes.
 - O PR preenche o template: o que mudou, delta de docs, evidências, checklist DoD, lacunas/riscos.
 - O autor revisa o próprio diff antes de abrir; quem aprova é o dono do repositório. Mudança fora do escopo é devolvida como issue, não corrigida de carona.
 - Em mudança de maior risco (modelo, regra, segurança, IA), é recomendada uma revisão de contexto limpo contra os docs donos/ADRs antes do merge (o autor não é o único leitor).
