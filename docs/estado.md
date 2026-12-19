@@ -16,7 +16,7 @@ Estados: `planejado` · `em andamento` · `implementado` · `parcial` (com a lac
 | Capacidade | Fase | Estado | Evidência |
 |---|---|---|---|
 | Fundação documental e técnica (docs, ADRs, contratos v0, templates, esqueletos, Compose, gate) | F0 | implementado | `./scripts/gate-local.sh` verde em 2026-12-19; docs, ADRs 0001–0011, schema v0, esqueletos e Compose versionados |
-| CI público (GitHub Actions), varreduras de segurança e proteção da `main` | F0.1 | em andamento | tarefa F0.1a: scripts `check-*`, `check-docs` e `ci.yml`; varreduras/Dependabot e proteção da `main` nas tarefas seguintes |
+| CI público (GitHub Actions), varreduras de segurança e proteção da `main` | F0.1 | em andamento | F0.1a + F0.1b: `ci.yml`, `check-*`, `check-docs`, `gitleaks.yml`, `trivy.yml`, `codeql.yml`, `dependabot.yml`; proteção da `main` na tarefa seguinte |
 | Spike de extração na Editalux (JavaParser × JDT, TS Compiler API, 3 fluxos) | F1 | planejado | — |
 | Análise Java/Spring, correlação backend, persistência e API de consulta | F2 | planejado | — |
 | Contas Google, fila/limites, ingestão ZIP e GitHub público | F3 | planejado | — |
