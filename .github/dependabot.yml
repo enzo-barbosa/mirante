@@ -30,6 +30,20 @@ updates:
     labels:
       - dependencies
       - frontend
+    # Majors destes três pacotes ficam para uma tarefa de upgrade coordenado:
+    # @vitejs/plugin-react 6 exige Vite ^8 (estamos no Vite 6, ADR-0002) e
+    # ESLint 10 conflita com o ecossistema atual de plugins (npm ci falha com ERESOLVE).
+    # Remover estes ignores na tarefa que migrar Vite + plugin-react + ESLint juntos.
+    ignore:
+      - dependency-name: vite
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@vitejs/plugin-react"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: eslint
+        update-types:
+          - version-update:semver-major
     groups:
       npm-minor-patch:
         applies-to: version-updates
