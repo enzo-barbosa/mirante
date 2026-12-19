@@ -7,11 +7,11 @@ revisar_quando: uma retrospectiva de fase apontar falha do processo, ou uma deci
 
 # Processo — Mirante
 
-Único dono de **como o trabalho é feito**: git, PR, commits, Issues, WIP, DoD, ADRs, revisão e retrospectiva. Regras de produto, contrato e arquitetura não moram aqui. O comportamento esperado de agentes de IA está em [agentes.md](agentes.md).
+Único dono de **como o trabalho é feito**: git, PR, commits, Issues, WIP, CI/GitHub Actions, proteção da `main`, DoD, ADRs, revisão e retrospectiva. Regras de produto, contrato e arquitetura não moram aqui. O comportamento esperado de agentes de IA está em [agentes.md](agentes.md).
 
 ## 1. Git e fluxo de trabalho
 
-- **`main` é a linha sempre verde e publicável.** Nada entra sem o gate local verde.
+- **`main` é a linha sempre verde e publicável.** Nada entra sem o gate local e o CI verdes.
 - **Branch curta por tarefa**, criada a partir da `main` atualizada; nunca se trabalha direto na `main` (exceção única: o commit de bootstrap de um repositório ainda vazio).
 - **1 PR = 1 tarefa = 1 issue.** O PR é aberto mesmo em projeto solo: é o que dá revisão estruturada, histórico e evidência para o portfólio.
 - **Merge por merge commit** (preserva os commits atômicos da branch); branch apagada depois do merge. Sem `force-push` em histórico já publicado.
@@ -39,11 +39,19 @@ revisar_quando: uma retrospectiva de fase apontar falha do processo, ou uma deci
 
 ## 5. Qualidade e Definition of Done
 
-O gate local é `./scripts/gate-local.sh` (contratos, backend `./mvnw verify`, frontend lint + testes + build). Ele deve ser executado antes de abrir/atualizar o PR, e a **saída real** vai no corpo do PR.
+O gate tem duas pontas com os mesmos checks: o **local** (`./scripts/gate-local.sh`, que orquestra `scripts/check-contracts.sh`, `node scripts/check-docs.mjs`, `scripts/check-backend.sh` e `scripts/check-frontend.sh`) e o **remoto** (`.github/workflows/ci.yml`). Execute o gate local antes de abrir/atualizar o PR; a **saída real** e o resultado do CI vão no corpo do PR.
+
+### CI e proteção da `main`
+
+- **CI público no GitHub Actions** (`.github/workflows/ci.yml`), disparado por `push` na `main`, `pull_request` e `workflow_dispatch`. Sem `paths-ignore`: com minutos gratuitos em repositório público, PR de docs roda igual e nenhum check obrigatório falta.
+- **Jobs paralelos:** `contracts` (JSON Schema + `docker compose config`), `docs` (frontmatter + links relativos), `backend` (Java 21 Temurin, cache Maven em `backend/pom.xml`, `./mvnw -B -q verify`), `frontend` (Node 24 via `.nvmrc`, cache npm em `frontend/package-lock.json`, `npm ci`, lint, Vitest, build). Os jobs chamam os mesmos scripts `check-*` do gate local.
+- **Higiene de workflow:** `permissions: contents: read`; `concurrency` por workflow/ref cancela execução antiga; `timeout-minutes` por job; checkout sem credenciais persistidas; actions pinadas por **commit SHA** com versão no comentário (Dependabot atualiza); nenhum segredo nos workflows atuais.
+- **Varreduras e dependências:** entram em F0.1b (`gitleaks.yml`, `trivy.yml`, `codeql.yml`, `dependabot.yml`); **proteção da `main`** (PR + checks obrigatórios + branch atualizada + sem bypass) e postura do Actions entram em F0.1c. Até F0.1c, o CI roda mas a `main` ainda não está bloqueada.
+- **Publicidade e forks:** repositório público ⇒ PRs de forks rodam com token somente leitura e sem segredos; nada de `pull_request_target` executando código do PR com segredos; aprovação para workflows de colaboradores externos é configurada em F0.1c.
 
 Um item está pronto (DoD) quando:
 
-- [ ] o gate local está verde e a saída está registrada no PR;
+- [ ] o gate local está verde (saída no PR) e o CI do PR está verde nos checks obrigatórios;
 - [ ] há teste de regressão para bug ou teste/fixtures para comportamento novo (positivos e negativos quando for regra/analisador);
 - [ ] o contrato novo/alterado está no doc dono, no mesmo PR;
 - [ ] `docs/estado.md` foi atualizado se o status/limitação mudou;
@@ -60,7 +68,7 @@ Checagens que máquina consegue fazer entram no gate **junto do primeiro artefat
 - O PR preenche o template: o que mudou, delta de docs, evidências, checklist DoD, lacunas/riscos.
 - O autor revisa o próprio diff antes de abrir; quem aprova é o dono do repositório. Mudança fora do escopo é devolvida como issue, não corrigida de carona.
 - Em mudança de maior risco (modelo, regra, segurança, IA), é recomendada uma revisão de contexto limpo contra os docs donos/ADRs antes do merge (o autor não é o único leitor).
-- Merge só com gate verde; depois do merge, `main` é atualizada e o branch é apagado.
+- Merge só com gate local e checks obrigatórios do CI verdes; depois do merge, `main` é atualizada e o branch é apagado.
 
 ## 7. ADRs
 

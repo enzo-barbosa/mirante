@@ -16,6 +16,7 @@ Estados: `planejado` · `em andamento` · `implementado` · `parcial` (com a lac
 | Capacidade | Fase | Estado | Evidência |
 |---|---|---|---|
 | Fundação documental e técnica (docs, ADRs, contratos v0, templates, esqueletos, Compose, gate) | F0 | implementado | `./scripts/gate-local.sh` verde em 2026-12-19; docs, ADRs 0001–0011, schema v0, esqueletos e Compose versionados |
+| CI público (GitHub Actions), varreduras de segurança e proteção da `main` | F0.1 | em andamento | tarefa F0.1a: scripts `check-*`, `check-docs` e `ci.yml`; varreduras/Dependabot e proteção da `main` nas tarefas seguintes |
 | Spike de extração na Editalux (JavaParser × JDT, TS Compiler API, 3 fluxos) | F1 | planejado | — |
 | Análise Java/Spring, correlação backend, persistência e API de consulta | F2 | planejado | — |
 | Contas Google, fila/limites, ingestão ZIP e GitHub público | F3 | planejado | — |
@@ -30,7 +31,7 @@ Estados: `planejado` · `em andamento` · `implementado` · `parcial` (com a lac
 - O backend só expõe a linha de base operacional (health, log estruturado, request id); não há endpoint de produto, persistência, migration nem ingestão.
 - O frontend é apenas o esqueleto de build/teste; não conversa com o backend.
 - O `docker-compose.yml` prepara o PostgreSQL 17 e o pgAdmin opcional, mas o backend ainda não se conecta ao banco.
-- Não há Dockerfile de runtime nem pipeline remoto de CI ainda; o gate obrigatório é `./scripts/gate-local.sh` (imagem e pipeline entram em F8, salvo antecipação registrada em ADR).
+- Sem Dockerfile de runtime e sem pipeline de deploy (F8); o CI de qualidade no GitHub Actions está em F0.1 (em andamento) e o gate local reproduz os mesmos checks com `./scripts/gate-local.sh`.
 - O spike de extração (F1) ainda não foi executado: a biblioteca de parsing Java e o contrato de fatos não estão escolhidos/fechados.
 
 ## Decisões em aberto

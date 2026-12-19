@@ -11,15 +11,14 @@ Dono da **estratégia de verificação, corpus, fixtures e gate**. Metas de suce
 
 ## 1. Gate obrigatório
 
-`./scripts/gate-local.sh` roda, nesta ordem:
+O gate tem duas pontas com os mesmos checks:
 
-1. **Contratos:** todo JSON em `contracts/schemas/model/v0/` precisa ser JSON válido.
-2. **Backend:** `cd backend && ./mvnw -q verify` (compila, roda testes unitários e de contexto).
-3. **Frontend:** `npm run lint`, `npm test` (Vitest) e `npm run build` (`tsc --noEmit && vite build`).
+- **Local:** `./scripts/gate-local.sh` chama, nesta ordem: `scripts/check-contracts.sh` (JSON Schemas válidos + `docker compose --env-file .env.example config -q`), `node scripts/check-docs.mjs` (frontmatter de `docs/` exceto ADRs/análises + links relativos), `scripts/check-backend.sh` (`./mvnw -B -q verify`) e `scripts/check-frontend.sh` (lint, Vitest, build; as dependências são instaladas antes se preciso).
+- **Remoto:** `.github/workflows/ci.yml` roda os mesmos scripts em jobs paralelos `contracts`, `docs`, `backend` (Java 21 Temurin) e `frontend` (Node 24 + cache npm). Detalhes de gatilhos, permissões, pinagem, varreduras e proteção da `main` moram em [processo.md](../processo.md) § CI e proteção da `main`.
 
-A saída real do gate vai no corpo do PR. O gate é obrigatório mesmo em projeto solo. O pipeline remoto de CI entra em F8 e reutiliza os mesmos comandos; até então, o gate local é a autoridade. Se uma checagem nova nascer, ela entra no script junto do primeiro artefato que verifica — não antes.
+A saída real do gate local e o resultado do CI vão no corpo do PR. O gate é obrigatório mesmo em projeto solo; o CI é o gate de merge. Se uma checagem nova nascer, ela entra nos scripts `check-*` junto do primeiro artefato que verifica — e as duas pontas a herdam.
 
-**Estado em F0:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos arquivos de schema; frontend tem teste de renderização do esqueleto. Não há teste de produto porque não há produto ainda.
+**Estado em F0/F0.1a:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos arquivos de schema; frontend tem teste de renderização do esqueleto; documentação tem verificação de frontmatter e links relativos. Não há teste de produto porque não há produto ainda.
 
 ## 2. Camadas de verificação
 
@@ -52,7 +51,7 @@ A saída real do gate vai no corpo do PR. O gate é obrigatório mesmo em projet
 - **Banco por teste:** cada classe de integração usa banco/transação isolada e limpa o que criou; dados de teste nunca tocam o Postgres de desenvolvimento (`mirante` na 5435).
 - **Cobertura:** metas numéricas por pacote entram neste doc **quando o primeiro módulo de domínio nascer** (F2), antes do código correspondente; são aferidas por automação (JaCoCo/Vitest), nunca digitadas à mão. Baixar meta exige ADR.
 - **Testes também são documentação:** cada doc de domínio lista os testes críticos que provam suas regras (ou um mapa no doc dono), como a Editalux faz com seu doc de testes.
-- **Documentação de contrato é testável:** schema válido, relation kind/regra/código de erro documentado e presente no registro/código; link quebrado em `docs/` deve falhar quando o verificador de links nascer (junto da primeira checagem documental).
+- **Documentação de contrato é testável:** schema válido, relation kind/regra/código de erro documentado e presente no registro/código; link relativo quebrado ou frontmatter inválido em `docs/` falha em `scripts/check-docs.mjs` (job `docs`).
 
 ## 5. O que ainda não existe (e nasce com a fase)
 
@@ -62,4 +61,4 @@ A saída real do gate vai no corpo do PR. O gate é obrigatório mesmo em projet
 - F4: Playwright, acessibilidade básica, teste de desempenho do grafo.
 - F6: fixtures de todas as regras `PERF-001`…`PERF-005` e revisão manual do corpus.
 - F7: conjunto-ouro e avaliação de IA.
-- F8: smoke de deploy, backup/restore e pipeline remoto.
+- F8: smoke de deploy, backup/restore e pipeline de publicação.

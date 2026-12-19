@@ -23,6 +23,14 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 **Documentos/contratos que nascem:** este roadmap, `produto.md`, `estado.md`, `processo.md`, `agentes.md`, `glossario.md`, `docs/README.md`, `arquitetura/visao-geral.md`, `arquitetura/modelo-arquitetural.md`, `qualidade/{testes,seguranca,observabilidade}.md`, ADRs 0001–0011, `contracts/schemas/model/v0/model.schema.json`.
 **Critérios de saída:** docs e ADRs revisados; `./scripts/gate-local.sh` verde (contratos, backend, frontend); branch/PR de F0 mergeados; `estado.md` refletindo a fundação.
 
+## F0.1 — CI público e proteção da `main` (incremento de F0)
+
+**Objetivo:** gate remoto no GitHub Actions (repositório público: minutos padrão e code scanning gratuitos), varreduras de segurança e `main` protegida.
+**Escopo:** scripts `check-*` reutilizados pelo gate local e pelos jobs; `ci.yml` (contratos/config, docs, backend, frontend) com actions pinadas por SHA; `gitleaks.yml`, `trivy.yml` (`fs`), `codeql.yml` (java-kotlin + javascript-typescript) e `dependabot.yml`; badge do CI; proteção da `main` (PR, checks obrigatórios, branch atualizada, sem force-push/bypass) e postura do Actions (aprovação de forks/colaboradores externos, token read-only). Sem `paths-ignore` no CI obrigatório. Imagem Docker, Trivy image e deploy continuam em F8.
+**Ler antes:** [processo.md](processo.md) § CI e proteção da `main`, [qualidade/testes.md](qualidade/testes.md), [estado.md](estado.md), ADR-0011.
+**Documentos que nascem/atualizam:** `processo.md` (§ CI e proteção da `main`), `qualidade/testes.md`, `agentes.md`, `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`, este roadmap, `estado.md`.
+**Critérios de saída:** três PRs verdes (CI base → varreduras/dependabot → proteção/settings); checks obrigatórios ativos na `main`; `estado.md` atualizado; nenhum segredo em workflow.
+
 ## F1 — Spike de extração na Editalux
 
 **Objetivo:** decidir com números como ler Java/Spring e React/TS e provar que os fluxos essenciais são reconstruíveis.
@@ -82,7 +90,7 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 ## F8 — Publicação, segurança e operação
 
 **Objetivo:** colocar o MVP no ar na VPS compartilhada com a Editalux, com operação previsível e isolada.
-**Escopo:** hardening final; imagem Docker multi-stage com JRE 21 + Node 24 + SPA; Compose de produção em projeto/rede/volume próprios (Postgres não publica porta); Caddy no host com subdomínio/HTTPS; backups on-site e runbook; pipeline remoto de CI; calibração dos limites e recursos para não afetar a Editalux; seed de demonstração; revisão de README/LICENSE/CONTRIBUTING/SECURITY; docs e estado finais.
+**Escopo:** hardening final; imagem Docker multi-stage com JRE 21 + Node 24 + SPA; Compose de produção em projeto/rede/volume próprios (Postgres não publica porta); Caddy no host com subdomínio/HTTPS; backups on-site e runbook; build e scan da imagem no pipeline de publicação (o CI de qualidade já roda desde F0.1); calibração dos limites e recursos para não afetar a Editalux; seed de demonstração; revisão de README/LICENSE/CONTRIBUTING/SECURITY; docs e estado finais.
 **Ler antes:** ADR-0001, ADR-0002, ADR-0008, ADR-0009; [seguranca.md](qualidade/seguranca.md); [observabilidade.md](qualidade/observabilidade.md); `plataforma.md`, `ingestao.md`.
 **Documentos que nascem:** `arquitetura/operacao.md` (deploy, backup, runbook, limites de produção, monitoramento).
 **Critérios de saída:** aplicação acessível no domínio; Editalux intacta sob carga de análise; checklist de segurança e teste de backup/restore validados; pipeline remoto e runbook verdes; demo semeada; `estado.md` final do MVP.
