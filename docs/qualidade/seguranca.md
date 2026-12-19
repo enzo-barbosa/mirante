@@ -30,7 +30,7 @@ Dono do **threat model, política de segredos, guardrails e checklist**. Regras 
 | **Sequestro de sessão / CSRF** | Login só Google OIDC (state/PKCE do Spring Security); sessão no servidor (Spring Session JDBC), cookie `HttpOnly`, `Secure` em produção, `SameSite=Lax`; logout por `POST`; CSRF token em cookie + header nos métodos mutantes; mesma origem em produção (sem CORS aberto); em dev, proxy do Vite. | F3 |
 | **Acesso a recurso de terceiro** | Autenticado por padrão; autorização no serviço: recurso → snapshot → projeto → `owner_id` = usuário; recurso de terceiro responde **404**; testes cross-user por endpoint; diretórios em volume derivados de IDs internos. Sem RLS no MVP (decisão em ADR-0005/0008). | F3 |
 | **Abuso de recursos/cadastro** | Login Google reduz cadastro-abuso; quota por usuário; fila global limitada; 1 análise ativa por usuário; limites de upload/execução; kill switches `app.ingestion.enabled` e `app.ai.enabled`; erro 429/409 com código estável. | F3 |
-| **Dependências e supply chain** | Lockfiles versionados (`package-lock.json`, versões Maven gerenciadas pelo BOM); dependência nova exige ADR; Dependabot, gitleaks e Trivy no pipeline remoto (F8); nenhum segredo em CI. | F0+ / F8 |
+| **Dependências e supply chain** | Lockfiles versionados (`package-lock.json`, versões Maven gerenciadas pelo BOM); dependência nova exige ADR; Dependabot, gitleaks, Trivy fs e CodeQL no pipeline remoto (F0.1), com actions pinadas por SHA; nenhum segredo em CI. | F0+ / F0.1 |
 | **Conteúdo de terceiros no repositório do produto** | Não copiar código de repositórios analisados ou fontes externas sem licença compatível; o produto não redistribui o código analisado. | Todas |
 
 ## 3. Regras de segredos

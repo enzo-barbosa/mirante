@@ -1,0 +1,57 @@
+name: gitleaks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitleaks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout completo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # O histórico inteiro é o alvo: um segredo removido no commit seguinte continua exposto.
+          # Sem `fetch-depth: 0` o scanner só enxerga o último commit e a regressão passa.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download do gitleaks com verificação de SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+
+          curl -fsSL --retry 3 -o "$tarball" "$base/$tarball"
+          curl -fsSL --retry 3 -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+
+          # Sem esta verificação, um binário baixado de terceiro entra no runner
+          # do job que existe justamente para proteger segredos.
+          grep " ${tarball}\$" checksums.txt | sha256sum --check --strict
+
+          tar -xzf "$tarball" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan no histórico
+        run: |
+          # `--redact` impede que o log do CI imprima a chave detectada.
+          # `--exit-code 1` faz o job falhar em achado (o padrão do gitleaks é reportar sem quebrar).
+          gitleaks detect --source . --redact --verbose --exit-code 1
