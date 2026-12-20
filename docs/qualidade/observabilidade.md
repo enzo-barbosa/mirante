@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: observabilidade
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: uma fase mudar o formato de log, o mecanismo de correlação ou o health check; operação de produção entrar em F8
 ---
 
@@ -20,7 +20,7 @@ Dono da **linha de base de operação**: log estruturado, correlação por reque
 ## 2. O que registrar (quando o evento existir)
 
 - **Requisições HTTP:** request id, método, caminho **sem query string sensível**, status, duração em ms; nunca corpo, header `Authorization`, cookie ou token.
-- **Análise:** eventos de ciclo de vida com `runId`, `stage`, status, duração por estágio e código de erro estável (`falha em parsing`, `run cancelado`); contagens agregadas, nunca o conteúdo do código.
+- **Análise:** eventos de ciclo de vida com `runId`, `stage`, status, duração por estágio e código de erro estável (`falha em parsing`, `run cancelado`, `recuperação de runs interrompidos no startup`); contagens agregadas, nunca o conteúdo do código. O recovery loga apenas contagens de failed/cancelled/snapshots pendentes.
 - **Ingestão:** origem (`zip`/`github`), tamanho, contagem de arquivos, decisão de limite/erro; URL de repositório público pode ser logada, credenciais/tokens não.
 - **IA (F7):** `analysisRunId`, modelo, versão de prompt, tokens/custo por chamada (sem prompt nem resposta do usuário no log), decisão de cota/bloqueio.
 - **Segurança:** login aceito/negado (sem token/cookie), rate limit, kill switch acionado; nunca segredo nem payload.
