@@ -20,7 +20,7 @@ Dono da **linha de base de operação**: log estruturado, correlação por reque
 ## 2. O que registrar (quando o evento existir)
 
 - **Requisições HTTP:** request id, método, caminho **sem query string sensível**, status, duração em ms; nunca corpo, header `Authorization`, cookie ou token.
-- **Análise:** eventos de ciclo de vida com `runId`, `stage`, status, duração por estágio e código de erro estável (`falha em parsing`, `run cancelado`, `recuperação de runs interrompidos no startup`); contagens agregadas, nunca o conteúdo do código. O recovery loga apenas contagens de failed/cancelled/snapshots pendentes.
+- **Análise:** eventos de ciclo de vida em `INFO` com `runId`, status, estágio, código de erro estável e `durationMs` (`runStarted`/`runFinished` em `RunExecutionService`), cancelamento solicitado (`RunCancellationService`), `failed`/`cancelled`/`succeeded` agregados; recuperação de startup loga apenas contagens de failed/cancelled/snapshots pendentes; limpeza periódica loga contagens de runs/snapshots/órfãos; kill switch de ingestão loga `WARN` sem usuário/payload. Nunca o conteúdo do código.
 - **Ingestão:** origem (`zip`/`github`), tamanho, contagem de arquivos, decisão de limite/erro; URL de repositório público pode ser logada, credenciais/tokens não.
 - **IA (F7):** `analysisRunId`, modelo, versão de prompt, tokens/custo por chamada (sem prompt nem resposta do usuário no log), decisão de cota/bloqueio.
 - **Segurança:** login aceito/negado (sem token/cookie), rate limit, kill switch acionado; nunca segredo nem payload.

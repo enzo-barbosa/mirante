@@ -5,6 +5,7 @@ import com.mirante.persistence.entity.AnalysisRun;
 import com.mirante.persistence.entity.Snapshot;
 import com.mirante.persistence.repository.AnalysisRunRepository;
 import com.mirante.persistence.repository.SnapshotRepository;
+import com.mirante.platform.SubmissionQuotaService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,16 +23,22 @@ public class GitHubSubmissionService {
   private final AnalysisRunRepository runs;
   private final JdbcClient jdbc;
   private final TransactionTemplate transactions;
+  private final IngestionAvailability availability;
+  private final SubmissionQuotaService quotas;
 
   public GitHubSubmissionService(
       SnapshotRepository snapshots,
       AnalysisRunRepository runs,
       JdbcClient jdbc,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      IngestionAvailability availability,
+      SubmissionQuotaService quotas) {
     this.snapshots = snapshots;
     this.runs = runs;
     this.jdbc = jdbc;
     this.transactions = new TransactionTemplate(transactionManager);
+    this.availability = availability;
+    this.quotas = quotas;
   }
 
   public IngestionDtos.SubmissionView submit(
@@ -39,6 +46,7 @@ public class GitHubSubmissionService {
     if (!ownsProject(ownerId, projectId)) {
       throw projectNotFound();
     }
+    availability.requireEnabled();
     GitHubRepositoryUrl url;
     try {
       url = GitHubRepositoryUrl.parse(rawUrl);
@@ -63,6 +71,7 @@ public class GitHubSubmissionService {
                   .query(UUID.class)
                   .list();
           if (ownedProjects.isEmpty()) throw projectNotFound();
+          quotas.checkCanSubmit(ownerId, null);
           snapshots.save(
               new Snapshot(
                   snapshotId,

@@ -12,3 +12,5 @@ server:
 app:
   worker:
     enabled: false
+  cleanup:
+    enabled: false
