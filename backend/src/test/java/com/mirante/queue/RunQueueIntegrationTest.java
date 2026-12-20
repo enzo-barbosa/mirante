@@ -443,6 +443,9 @@ class RunQueueIntegrationTest {
     jdbc.sql("UPDATE analysis_run SET status = 'failed', stage = 'failed' WHERE id = :id")
         .param("id", queuedRunId)
         .update();
+    jdbc.sql("UPDATE analysis_run SET status = 'failed', stage = 'failed' WHERE id = :id")
+        .param("id", runningRunId)
+        .update();
   }
 
   private UUID seedRun(UUID projectId, Consumer<AnalysisRun> customizer) {

@@ -49,9 +49,15 @@ class RunQueueWorkerTest {
   }
 
   @Test
-  void schedulerDelegatesAndCatchesUnexpectedErrors() {
+  void schedulerWaitsForRecoveryAndDelegatesCatchesUnexpectedErrors() {
     RunQueueWorker mockedWorker = mock(RunQueueWorker.class);
-    WorkerScheduler scheduler = new WorkerScheduler(mockedWorker);
+    RunRecoveryService recovery = mock(RunRecoveryService.class);
+    WorkerScheduler scheduler = new WorkerScheduler(mockedWorker, recovery);
+    when(recovery.isReady()).thenReturn(false);
+    scheduler.poll();
+    verifyNoInteractions(mockedWorker);
+
+    when(recovery.isReady()).thenReturn(true);
     when(mockedWorker.processNext()).thenThrow(new IllegalStateException("falha"));
 
     scheduler.poll();

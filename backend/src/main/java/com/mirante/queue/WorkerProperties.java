@@ -13,6 +13,7 @@ public class WorkerProperties {
   private Duration timeout = Duration.ofMinutes(5);
   private String maxHeap = "768m";
   private long pollIntervalMs = 1000;
+  private long heartbeatIntervalMs = 5000;
 
   public boolean isEnabled() {
     return enabled;
@@ -52,5 +53,13 @@ public class WorkerProperties {
 
   public void setPollIntervalMs(long pollIntervalMs) {
     this.pollIntervalMs = pollIntervalMs;
+  }
+
+  public long getHeartbeatIntervalMs() {
+    return heartbeatIntervalMs;
+  }
+
+  public void setHeartbeatIntervalMs(long heartbeatIntervalMs) {
+    this.heartbeatIntervalMs = heartbeatIntervalMs;
   }
 }

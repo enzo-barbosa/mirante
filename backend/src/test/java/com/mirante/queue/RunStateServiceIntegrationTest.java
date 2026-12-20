@@ -70,6 +70,7 @@ class RunStateServiceIntegrationTest {
     assertThat(running.stage).isEqualTo("ingesting");
     assertThat(running.progress).isEqualTo(10);
     assertThat(running.startedAt).isNotNull();
+    assertThat(running.heartbeatAt).isNotNull();
     assertThat(running.finishedAt).isNull();
     assertThat(running.errorCode).isNull();
     assertThat(running.errorMessage).isNull();
@@ -136,6 +137,22 @@ class RunStateServiceIntegrationTest {
     assertThat(current.status).isEqualTo("running");
     assertThat(current.stage).isEqualTo("parsing");
     assertThat(current.progress).isEqualTo(30);
+    assertThat(current.heartbeatAt).isNotNull();
+
+    assertThat(state.heartbeat(seed.runId())).isTrue();
+    assertThat(state.heartbeat(null)).isFalse();
+    assertThat(state.shouldStop(seed.runId())).isFalse();
+    jdbc.sql(
+            "UPDATE analysis_run SET cancel_requested_at = :now WHERE id = :id")
+        .param("now", java.sql.Timestamp.from(Instant.now()))
+        .param("id", seed.runId())
+        .update();
+    assertThat(state.shouldStop(seed.runId())).isTrue();
+    assertThat(state.shouldStop(UUID.randomUUID())).isTrue();
+    assertThat(state.shouldStop(null)).isTrue();
+    jdbc.sql("UPDATE analysis_run SET cancel_requested_at = NULL WHERE id = :id")
+        .param("id", seed.runId())
+        .update();
 
     assertThat(state.updateStage(null, "parsing", 30)).isFalse();
     assertThat(state.updateStage(seed.runId(), null, 30)).isFalse();

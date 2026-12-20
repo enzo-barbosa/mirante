@@ -47,6 +47,8 @@ public class ModelPublicationService {
     this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
+  private static final class PublishCancelled extends RuntimeException {}
+
   public void markRunning(UUID runId) {
     requiresNewTx.executeWithoutResult(
         status -> {
@@ -54,7 +56,9 @@ public class ModelPublicationService {
               runRepository
                   .findById(runId)
                   .orElseThrow(() -> new CorrelationException("RUN_NOT_FOUND", "run inexistente"));
-          if ("succeeded".equals(run.status) || "failed".equals(run.status)) {
+          if ("succeeded".equals(run.status)
+              || "failed".equals(run.status)
+              || "cancelled".equals(run.status)) {
             throw new CorrelationException("RUN_NOT_RUNNABLE", "run já finalizado");
           }
           Instant now = Instant.now();
@@ -67,7 +71,7 @@ public class ModelPublicationService {
         });
   }
 
-  /** Retorna null em sucesso ou o código de erro em falha (já com run marcado failed). */
+  /** Retorna null em sucesso, código de erro ou RUN_CANCELLED (já marcado cancelled). */
   public String publish(
       UUID runId,
       ModelArtifact model,
@@ -76,6 +80,13 @@ public class ModelPublicationService {
     try {
       publishTx.executeWithoutResult(
           status -> {
+            AnalysisRun run =
+                runRepository
+                    .findByIdForUpdate(runId)
+                    .orElseThrow(() -> new IllegalStateException("run desapareceu"));
+            if (run.cancelRequestedAt != null || "cancelled".equals(run.status)) {
+              throw new PublishCancelled();
+            }
             graphWriter.write(runId, model);
             Instant now = Instant.now();
             artifactRepository.save(
@@ -94,10 +105,6 @@ public class ModelPublicationService {
             Map<String, Integer> metrics =
                 coverage == null || coverage.metrics() == null ? Map.of() : coverage.metrics();
             coverageRepository.save(new Coverage(runId, metrics));
-            AnalysisRun run =
-                runRepository
-                    .findById(runId)
-                    .orElseThrow(() -> new IllegalStateException("run desapareceu"));
             run.status = "succeeded";
             run.stage = "published";
             run.progress = 100;
@@ -107,13 +114,38 @@ public class ModelPublicationService {
             run.errorMessage = null;
             run.finishedAt = now;
             run.updatedAt = now;
+            run.heartbeatAt = now;
             runRepository.save(run);
           });
       return null;
+    } catch (PublishCancelled e) {
+      markCancelled(runId);
+      return "RUN_CANCELLED";
     } catch (RuntimeException e) {
       markFailed(runId, "PUBLICATION_FAILED", "Falha ao publicar o modelo");
       return "PUBLICATION_FAILED";
     }
+  }
+
+  public void markCancelled(UUID runId) {
+    requiresNewTx.executeWithoutResult(
+        status -> {
+          runRepository
+              .findById(runId)
+              .ifPresent(
+                  run -> {
+                    if ("succeeded".equals(run.status)) return;
+                    Instant now = Instant.now();
+                    if (run.cancelRequestedAt == null) run.cancelRequestedAt = now;
+                    run.status = "cancelled";
+                    run.stage = "cancelled";
+                    run.errorCode = null;
+                    run.errorMessage = null;
+                    run.finishedAt = now;
+                    run.updatedAt = now;
+                    runRepository.save(run);
+                  });
+        });
   }
 
   public void markFailed(UUID runId, String code, String message) {
@@ -123,7 +155,7 @@ public class ModelPublicationService {
               .findById(runId)
               .ifPresent(
                   run -> {
-                    if ("succeeded".equals(run.status)) return;
+                    if ("succeeded".equals(run.status) || "cancelled".equals(run.status)) return;
                     Instant now = Instant.now();
                     run.status = "failed";
                     run.stage = "failed";

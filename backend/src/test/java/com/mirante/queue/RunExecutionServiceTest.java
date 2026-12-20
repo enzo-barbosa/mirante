@@ -1,6 +1,7 @@
 package com.mirante.queue;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -60,7 +61,7 @@ class RunExecutionServiceTest {
 
   @BeforeEach
   void setUp() {
-    when(worker.run(runId, snapshotId)).thenReturn("{}");
+    when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(pipeline.prepare(runId, "{}")).thenReturn(prepared);
   }
 
@@ -100,7 +101,7 @@ class RunExecutionServiceTest {
     order.verify(state).updateStage(runId, "ingesting", 10);
     order.verify(zipIngestion).ingest(snapshotId, runId);
     order.verify(state).updateStage(runId, "parsing", 30);
-    order.verify(worker).run(runId, snapshotId);
+    order.verify(worker).run(eq(runId), eq(snapshotId), any());
     order.verify(state).updateStage(runId, "correlating", 55);
     order.verify(pipeline).prepare(runId, "{}");
     order.verify(state).updateStage(runId, "applying_rules", 75);
@@ -125,14 +126,14 @@ class RunExecutionServiceTest {
 
     resetMocks();
     when(snapshots.findById(snapshotId)).thenReturn(Optional.of(snapshot("zip", "ready")));
-    when(worker.run(runId, snapshotId)).thenReturn("{}");
+    when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(pipeline.prepare(runId, "{}")).thenReturn(prepared);
     when(pipeline.publishPrepared(runId, prepared)).thenReturn(null);
 
     service.execute(claim);
 
     verifyNoInteractions(zipIngestion, githubIngestion, publication);
-    verify(worker).run(runId, snapshotId);
+    verify(worker).run(eq(runId), eq(snapshotId), any());
     verify(pipeline).publishPrepared(runId, prepared);
   }
 
@@ -146,6 +147,59 @@ class RunExecutionServiceTest {
     verify(pipeline).publishPrepared(runId, prepared);
     verify(pipeline, never()).discardPrepared(any());
     verifyNoInteractions(publication);
+  }
+
+  @Test
+  void stopsBeforeStartingWhenCancellationRequestedAtStart() {
+    when(state.shouldStop(runId)).thenReturn(true);
+
+    service.execute(claim);
+
+    verify(publication).markCancelled(runId);
+    verify(publication, never()).markFailed(any(), any(), any());
+    verifyNoInteractions(snapshots, zipIngestion, worker, pipeline);
+  }
+
+  @Test
+  void cancellationDuringWorkerMarksCancelledWithoutModel() {
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(worker.run(eq(runId), eq(snapshotId), any()))
+        .thenThrow(new RunCancelledException("Análise cancelada"));
+
+    service.execute(claim);
+
+    verify(publication).markCancelled(runId);
+    verify(publication, never()).markFailed(any(), any(), any());
+    verifyNoInteractions(pipeline);
+  }
+
+  @Test
+  void cancellationAfterPrepareDiscardsPreparedArtifact() {
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(state.shouldStop(runId)).thenReturn(false, false, false, true);
+
+    service.execute(claim);
+
+    verify(pipeline).prepare(runId, "{}");
+    verify(pipeline).discardPrepared(prepared);
+    verify(publication).markCancelled(runId);
+    verify(publication, never()).markFailed(any(), any(), any());
+    verify(pipeline, never()).publishPrepared(any(), any());
+  }
+
+  @Test
+  void failureAfterCancelRequestedMarksCancelledInsteadOfFailed() {
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(state.shouldStop(runId)).thenReturn(false, true);
+    doThrow(new IngestionException("ZIP_INVALID", "ZIP inválido"))
+        .when(zipIngestion)
+        .ingest(snapshotId, runId);
+
+    service.execute(claim);
+
+    verify(publication).markCancelled(runId);
+    verify(publication, never()).markFailed(any(), any(), any());
+    verifyNoInteractions(worker, pipeline);
   }
 
   @Test
@@ -183,7 +237,7 @@ class RunExecutionServiceTest {
 
     resetMocks();
     stubPendingFlow(pending, ready);
-    when(worker.run(runId, snapshotId))
+    when(worker.run(eq(runId), eq(snapshotId), any()))
         .thenThrow(new WorkerException("WORKER_TIMEOUT", "Tempo excedido"));
     service.execute(claim);
     verify(publication).markFailed(runId, "WORKER_TIMEOUT", "Tempo excedido");
@@ -191,7 +245,7 @@ class RunExecutionServiceTest {
 
     resetMocks();
     stubPendingFlow(pending, ready);
-    when(worker.run(runId, snapshotId)).thenReturn("{}");
+    when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(pipeline.prepare(runId, "{}"))
         .thenThrow(new CorrelationException("FACTS_INVALID", "Fatos inválidos"));
     service.execute(claim);
@@ -200,7 +254,7 @@ class RunExecutionServiceTest {
 
     resetMocks();
     stubPendingFlow(pending, ready);
-    when(worker.run(runId, snapshotId)).thenReturn("{}");
+    when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(pipeline.prepare(runId, "{}"))
         .thenThrow(new StorageException("ARTIFACT_WRITE_FAILED", "detalhe interno"));
     service.execute(claim);
@@ -209,7 +263,7 @@ class RunExecutionServiceTest {
 
     resetMocks();
     stubPendingFlow(pending, ready);
-    when(worker.run(runId, snapshotId)).thenReturn("{}");
+    when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(pipeline.prepare(runId, "{}")).thenThrow(new IllegalStateException("boom"));
     service.execute(claim);
     verify(publication)
