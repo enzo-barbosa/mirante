@@ -26,13 +26,7 @@ public class ZipArchiveExtractor {
   private static final int BUFFER_SIZE = 8192;
   private static final int MAX_PATH_LENGTH = 1024;
 
-  public record Diagnostic(
-      String code, String message, String path, Map<String, Object> details) {}
-
-  public record ExtractionResult(
-      int files, long extractedBytes, List<Diagnostic> diagnostics) {}
-
-  public ExtractionResult extract(
+  public ArchiveExtractionResult extract(
       Path zipPath, Path destinationDirectory, IngestionProperties limits) {
     Path destination = destinationDirectory.toAbsolutePath().normalize();
     try (ZipFile zip = new ZipFile(zipPath, StandardCharsets.UTF_8.name())) {
@@ -47,7 +41,7 @@ public class ZipArchiveExtractor {
       int entriesSeen = 0;
       int filesWritten = 0;
       long totalWritten = 0;
-      List<Diagnostic> diagnostics = new ArrayList<>();
+      List<ArchiveDiagnostic> diagnostics = new ArrayList<>();
       Set<String> seenFiles = new HashSet<>();
       Enumeration<ZipArchiveEntry> entries = zip.getEntries();
       while (entries.hasMoreElements()) {
@@ -65,7 +59,7 @@ public class ZipArchiveExtractor {
         }
         if (safePath.toLowerCase(Locale.ROOT).endsWith(".zip")) {
           diagnostics.add(
-              new Diagnostic(
+              new ArchiveDiagnostic(
                   "NESTED_ARCHIVE_IGNORED",
                   "ZIP aninhado ignorado",
                   safePath,
@@ -88,7 +82,7 @@ public class ZipArchiveExtractor {
           byte[] prefix = in.readNBytes(4);
           if (isZipMagic(prefix)) {
             diagnostics.add(
-                new Diagnostic(
+                new ArchiveDiagnostic(
                     "NESTED_ARCHIVE_IGNORED",
                     "ZIP aninhado ignorado",
                     safePath,
@@ -154,7 +148,7 @@ public class ZipArchiveExtractor {
           throw e;
         }
       }
-      return new ExtractionResult(filesWritten, totalWritten, List.copyOf(diagnostics));
+      return new ArchiveExtractionResult(filesWritten, totalWritten, List.copyOf(diagnostics));
     } catch (IngestionException e) {
       throw e;
     } catch (IOException e) {
@@ -204,11 +198,11 @@ public class ZipArchiveExtractor {
     if (compressedSize > 0 && entryBytes > compressedSize * ratio) throw ratioExceeded();
   }
 
-  private static Diagnostic fileTooLarge(String path, long sizeBytes, long maxBytes) {
+  private static ArchiveDiagnostic fileTooLarge(String path, long sizeBytes, long maxBytes) {
     Map<String, Object> details = new TreeMap<>();
     details.put("maxBytes", maxBytes);
     details.put("sizeBytes", sizeBytes);
-    return new Diagnostic(
+    return new ArchiveDiagnostic(
         "FILE_TOO_LARGE",
         "Arquivo acima do limite individual ignorado",
         path,

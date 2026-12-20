@@ -7,6 +7,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -19,11 +20,15 @@ import org.springframework.web.multipart.MultipartFile;
 public class IngestionController {
 
   private final ZipSubmissionService zipSubmissionService;
+  private final GitHubSubmissionService githubSubmissionService;
   private final CurrentUserService currentUser;
 
   public IngestionController(
-      ZipSubmissionService zipSubmissionService, CurrentUserService currentUser) {
+      ZipSubmissionService zipSubmissionService,
+      GitHubSubmissionService githubSubmissionService,
+      CurrentUserService currentUser) {
     this.zipSubmissionService = zipSubmissionService;
+    this.githubSubmissionService = githubSubmissionService;
     this.currentUser = currentUser;
   }
 
@@ -35,5 +40,16 @@ public class IngestionController {
       Authentication authentication) {
     UUID ownerId = currentUser.requireUserId(authentication);
     return zipSubmissionService.submitZip(ownerId, projectId, file);
+  }
+
+  @PostMapping(value = "/github", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public IngestionDtos.SubmissionView submitGithub(
+      @PathVariable UUID projectId,
+      @RequestBody IngestionDtos.GitHubUrlRequest request,
+      Authentication authentication) {
+    UUID ownerId = currentUser.requireUserId(authentication);
+    return githubSubmissionService.submit(
+        ownerId, projectId, request == null ? null : request.url());
   }
 }

@@ -32,7 +32,7 @@ class ZipArchiveExtractorTest {
             });
     Path destination = newDirectory("safe-out");
 
-    ZipArchiveExtractor.ExtractionResult result =
+    ArchiveExtractionResult result =
         extractor.extract(zip, destination, new IngestionProperties());
 
     assertThat(result.files()).isEqualTo(3);
@@ -159,11 +159,11 @@ class ZipArchiveExtractorTest {
             });
     Path destination = newDirectory("mix-out");
 
-    ZipArchiveExtractor.ExtractionResult result = extractor.extract(zip, destination, limits);
+    ArchiveExtractionResult result = extractor.extract(zip, destination, limits);
 
     assertThat(result.files()).isEqualTo(2);
     assertThat(result.diagnostics())
-        .extracting(ZipArchiveExtractor.Diagnostic::code)
+        .extracting(ArchiveDiagnostic::code)
         .containsExactly("FILE_TOO_LARGE", "NESTED_ARCHIVE_IGNORED", "NESTED_ARCHIVE_IGNORED");
     assertThat(result.diagnostics().get(0).path()).isEqualTo("big.txt");
     assertThat(result.diagnostics().get(0).details())

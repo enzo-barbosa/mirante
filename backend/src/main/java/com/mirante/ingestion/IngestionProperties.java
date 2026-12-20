@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class IngestionProperties {
 
   private long maxZipBytes = 10L * 1024 * 1024;
+  private long maxTarballBytes = 20L * 1024 * 1024;
   private long maxExtractedBytes = 50L * 1024 * 1024;
   private int maxFiles = 10_000;
   private long maxFileBytes = 2L * 1024 * 1024;
@@ -22,6 +23,14 @@ public class IngestionProperties {
 
   public long getMaxExtractedBytes() {
     return maxExtractedBytes;
+  }
+
+  public long getMaxTarballBytes() {
+    return maxTarballBytes;
+  }
+
+  public void setMaxTarballBytes(long maxTarballBytes) {
+    this.maxTarballBytes = maxTarballBytes;
   }
 
   public void setMaxExtractedBytes(long maxExtractedBytes) {
