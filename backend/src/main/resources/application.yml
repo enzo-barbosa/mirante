@@ -1,6 +1,20 @@
 spring:
   application:
     name: mirante
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5435/mirante}
+    username: ${SPRING_DATASOURCE_USERNAME:mirante}
+    password: ${SPRING_DATASOURCE_PASSWORD:mirante}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  storage:
+    root: ${APP_STORAGE_ROOT:./data}
 
 server:
   port: ${SERVER_PORT:8080}
