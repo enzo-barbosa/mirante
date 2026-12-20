@@ -25,12 +25,13 @@ Java 21 · Spring Boot 4.2 · Maven Wrapper · React 19 · Vite 6 · TypeScript 
 Requisitos: Java 21, Node 24 e Docker com Compose (para o banco local).
 
 ```bash
-./scripts/gate-local.sh                 # gate local: contratos, docs, backend (Testcontainers/Docker), worker Java, frontend
+./scripts/gate-local.sh                 # gate local: contratos, docs, workers Java/TS, backend (Testcontainers/Docker), frontend
 
 docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (necessário para rodar o backend)
 docker compose --profile tools up -d pgadmin   # opcional: http://localhost:5050
 
 (cd workers/java && ./mvnw -q -DskipTests package)  # jar do worker Java usado pela fila
+(cd workers/ts && npm ci && npm test)   # worker TS: build, testes/cobertura e fatos v0 sobre fixture
 cd backend && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health; storage em ./data)
 cd frontend && npm install && npm run dev      # SPA em http://localhost:5174
 ```

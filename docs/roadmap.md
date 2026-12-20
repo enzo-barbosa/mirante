@@ -66,10 +66,10 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 ## F5 — Adapter TypeScript/React + vínculo cross-stack
 
 **Objetivo:** enxergar a operação desde a tela do frontend até o banco/serviço externo.
-**Escopo:** worker Node/TS (TypeScript Compiler API), fatos v0 de TS; `ui_component`, funções/hooks, `renders`, `http_calls`, rotas como metadado quando detectáveis; vínculo frontend↔backend com candidatos e confiança; origem de frontend nos fluxos ponta a ponta; chamadas não vinculadas/ambíguas visíveis na UI e na cobertura.
+**Escopo:** entregue em duas fatias sequenciais (WIP=1). **F5a:** worker Node/TS (TypeScript Compiler API 5.7.3) source-only com contrato em `analisadores.md` §7, `facts v0` de TS (`ui_component`, funções/hooks de topo, `renders` resolvidos, `HttpCallFact` literal/template/dynamic, rotas literais como metadado, cobertura e diagnósticos), fixtures/golden sintéticos, testes/cobertura ≥75%, gate local/CI e docs; sem mudança de backend, frontend, worker Java, schema ou ADR. **F5b:** correlação multi-fatos (Java+TS), vínculo frontend↔backend com candidatos e confiança, origem de frontend nos fluxos ponta a ponta, chamadas não vinculadas/ambíguas visíveis na UI e na cobertura.
 **Ler antes:** ADR-0003, ADR-0004, ADR-0009, ADR-0010; `analisadores.md`, `correlacao.md`, `visualizacao.md`; [testes.md](qualidade/testes.md).
-**Documentos que nascem:** atualizações nos docs donos (analisadores, correlação, visualização); fixtures/golden de TS.
-**Critérios de saída:** três operações da Editalux com fluxo ponta a ponta completo ou lacuna explícita; cobertura de vínculo registrada; testes de fixtures TS e de ambiguidade verdes.
+**Documentos que nascem:** F5a atualiza analisadores/testes/processo/estado; F5b atualiza correlação/visualização; fixtures/golden de TS.
+**Critérios de saída:** **F5a:** fixture TS sintético extraído deterministicamente (golden), worker TS no gate local/CI com cobertura ≥75% de linhas e docs donos atualizados. **F5b:** três operações da Editalux com fluxo ponta a ponta completo ou lacuna explícita; cobertura de vínculo registrada; testes de fixtures TS e de ambiguidade verdes.
 
 ## F6 — Regras de desempenho e achados
 
