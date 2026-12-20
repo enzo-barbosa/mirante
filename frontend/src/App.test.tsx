@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
+
+const RUN_ID = '11112222-3333-4444-5555-666677778888'
+const MODULE_KEY = 'module:maven:com.example:shop'
+const SERVICE_TYPE = 'type:java:com.example.shop.service.OrderService'
+const IMPL_TYPE = 'type:java:com.example.shop.service.OrderServiceImpl'
+const PLACE_SERVICE = 'function:java:com.example.shop.service.OrderService#place(Order)'
+const PLACE_IMPL = 'function:java:com.example.shop.service.OrderServiceImpl#place(Order)'
+const CONTROLLER_CREATE =
+  'function:java:com.example.shop.web.OrderController#create(OrderRequest)'
+const TABLE_KEY = 'table:postgres:public.orders'
 
 const USER = { id: 'u1', email: 'alice@example.com', displayName: 'Alice' }
 const LIMITS = {
@@ -65,6 +75,84 @@ function status(overrides: Record<string, unknown> = {}) {
     startedAt: '2026-12-20T12:00:01Z',
     finishedAt: '2026-12-20T12:00:02Z',
     updatedAt: '2026-12-20T12:00:02Z',
+    ...overrides,
+  }
+}
+
+function totals(overrides: Record<string, unknown> = {}) {
+  return {
+    nodes: 0,
+    types: 0,
+    functions: 0,
+    endpoints: 0,
+    tables: 0,
+    externalServices: 0,
+    unresolved: 0,
+    ...overrides,
+  }
+}
+
+function nodeSummary(overrides: Record<string, unknown> = {}) {
+  return {
+    key: 'type:java:com.example.Node',
+    kind: 'type',
+    name: 'Node',
+    qualifiedName: 'com.example.Node',
+    layer: 'backend.service',
+    ...overrides,
+  }
+}
+
+function edgeView(overrides: Record<string, unknown> = {}) {
+  return {
+    key: 'edge:calls:1',
+    kind: 'calls',
+    fromKey: PLACE_SERVICE,
+    toKey: PLACE_IMPL,
+    discriminator: null,
+    derivation: 'resolved',
+    confidence: null,
+    heuristicId: null,
+    heuristicVersion: null,
+    attributes: { mode: 'sync' },
+    evidenceIds: ['ev-1'],
+    ...overrides,
+  }
+}
+
+function nodeDetail(overrides: Record<string, unknown> = {}) {
+  return {
+    key: PLACE_SERVICE,
+    kind: 'function',
+    name: 'place',
+    qualifiedName: 'com.example.shop.service.OrderService#place(Order)',
+    language: 'java',
+    moduleKey: MODULE_KEY,
+    parentKey: SERVICE_TYPE,
+    layer: 'backend.service',
+    derivation: 'direct',
+    confidence: null,
+    metadata: { signature: 'place(Order)' },
+    evidence: [],
+    ...overrides,
+  }
+}
+
+function moduleMapBody(overrides: Record<string, unknown> = {}) {
+  return {
+    module: nodeSummary({
+      key: MODULE_KEY,
+      kind: 'module',
+      name: 'shop',
+      qualifiedName: 'com.example:shop',
+      layer: 'backend.module',
+    }),
+    groups: [],
+    surrounding: [],
+    surroundingTruncated: false,
+    expandedFunctions: null,
+    edges: [],
+    edgesTruncated: false,
     ...overrides,
   }
 }
@@ -394,7 +482,7 @@ describe('App', () => {
       'page',
     )
     expect(
-      screen.getByText('Os fluxos ficarão disponíveis quando a análise concluir.'),
+      screen.getByText('Os fluxos de operação serão carregados na F4c.'),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Achados' }))
     expect(await screen.findByText(/Nenhum achado ainda/)).toBeInTheDocument()
@@ -477,5 +565,580 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sair' }))
     expect(await screen.findByRole('heading', { name: 'Mirante' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(window.location.search).toBe('')
+  })
+
+  it('visão geral carrega cobertura, módulos e destinos e abre o mapa do módulo', async () => {
+    const moduleMapUrl = `/api/runs/${RUN_ID}/module-map?key=${encodeURIComponent(MODULE_KEY)}`
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}`,
+        respond: () =>
+          apiResponse(200, {
+            runId: RUN_ID,
+            status: 'succeeded',
+            stage: 'published',
+            progress: 100,
+            versions: { modelVersion: 'v0' },
+            summary: { nodes: 14 },
+            coverage: {
+              metrics: {
+                'model.nodes': 14,
+                'model.edges': 10,
+                'model.flows': 1,
+                'model.flow_steps': 8,
+                'model.evidence': 19,
+                'worker.java.call_sites': 4,
+                'extra.metric': 7,
+              },
+            },
+          }),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/overview`,
+        respond: () =>
+          apiResponse(
+            200,
+            moduleMapBody({
+              modules: [
+                {
+                  key: MODULE_KEY,
+                  name: 'shop',
+                  qualifiedName: 'com.example:shop',
+                  totals: totals({
+                    nodes: 13,
+                    types: 5,
+                    functions: 4,
+                    endpoints: 1,
+                    tables: 1,
+                    externalServices: 1,
+                    unresolved: 1,
+                  }),
+                  byKind: { type: 5 },
+                  byLayer: { 'backend.service': 4 },
+                },
+              ],
+              totals: totals({ nodes: 14 }),
+              byKind: { module: 1 },
+              byLayer: { 'backend.module': 1 },
+              destinations: [
+                nodeSummary({
+                  key: TABLE_KEY,
+                  kind: 'table',
+                  name: 'orders',
+                  qualifiedName: 'public.orders',
+                  layer: 'backend.table',
+                }),
+              ],
+              destinationsTruncated: false,
+              aggregatedEdges: [
+                { fromKey: MODULE_KEY, toKey: TABLE_KEY, kind: 'writes', count: 2 },
+              ],
+              aggregatedEdgesTruncated: false,
+            }),
+          ),
+      },
+      {
+        method: 'GET',
+        path: moduleMapUrl,
+        respond: () => apiResponse(200, moduleMapBody()),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/architecture`)
+
+    expect(await screen.findByRole('heading', { name: 'Visão geral' })).toBeInTheDocument()
+    expect(await screen.findByText('Cobertura da análise')).toBeInTheDocument()
+    expect(screen.getByText('Chamadas (Java)').closest('div')).toHaveTextContent('4')
+    expect(screen.getByText(/Outras métricas de cobertura \(1\)/)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: 'Mapa agregado de módulos e destinos' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Relações agregadas (1)')).toBeInTheDocument()
+    expect(screen.getByText(/escreve \(writes\) ×2/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir módulo shop' }))
+
+    expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
+    expect(await screen.findByText('Grupos por camada e estereótipo')).toBeInTheDocument()
+    const params = new URLSearchParams(window.location.search)
+    expect(params.get('view')).toBe('module')
+    expect(params.get('module')).toBe(MODULE_KEY)
+  })
+
+  it('mapa do módulo agrupa, expande funções e abre nó e evidência em texto puro', async () => {
+    const baseUrl = `/api/runs/${RUN_ID}/module-map?key=${encodeURIComponent(MODULE_KEY)}`
+    const expandUrl = `${baseUrl}&expand=${encodeURIComponent(IMPL_TYPE)}`
+    const nodeUrl = `/api/runs/${RUN_ID}/node?key=${encodeURIComponent(IMPL_TYPE)}`
+    const snippetUrl = `/api/runs/${RUN_ID}/evidence/ev-1/snippet`
+    const controllerNode = nodeSummary({
+      key: 'type:java:com.example.shop.web.OrderController',
+      name: 'OrderController',
+      qualifiedName: 'com.example.shop.web.OrderController',
+      layer: 'backend.controller',
+    })
+    const serviceNode = nodeSummary({
+      key: SERVICE_TYPE,
+      name: 'OrderService',
+      qualifiedName: 'com.example.shop.service.OrderService',
+      layer: 'backend.service',
+    })
+    const implNode = nodeSummary({
+      key: IMPL_TYPE,
+      name: 'OrderServiceImpl',
+      qualifiedName: 'com.example.shop.service.OrderServiceImpl',
+      layer: 'backend.service',
+    })
+    const tableNode = nodeSummary({
+      key: TABLE_KEY,
+      kind: 'table',
+      name: 'orders',
+      qualifiedName: 'public.orders',
+      layer: 'backend.table',
+    })
+    const baseMap = moduleMapBody({
+      groups: [
+        {
+          layer: 'backend.controller',
+          stereotype: 'controller',
+          count: 1,
+          truncated: false,
+          nodes: [controllerNode],
+        },
+        {
+          layer: 'backend.service',
+          stereotype: 'service',
+          count: 2,
+          truncated: false,
+          nodes: [serviceNode, implNode],
+        },
+      ],
+      surrounding: [tableNode],
+      edges: [
+        {
+          key: 'edge:implements',
+          kind: 'implements',
+          fromKey: IMPL_TYPE,
+          toKey: SERVICE_TYPE,
+          discriminator: null,
+          derivation: 'resolved',
+        },
+      ],
+    })
+    const expandedMap = moduleMapBody({
+      groups: baseMap.groups,
+      surrounding: baseMap.surrounding,
+      edges: baseMap.edges,
+      expandedFunctions: {
+        typeKey: IMPL_TYPE,
+        total: 1,
+        truncated: false,
+        items: [
+          nodeSummary({
+            key: PLACE_IMPL,
+            kind: 'function',
+            name: 'place',
+            qualifiedName: 'com.example.shop.service.OrderServiceImpl#place(Order)',
+            layer: 'backend.service',
+          }),
+        ],
+      },
+    })
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      { method: 'GET', path: baseUrl, respond: () => apiResponse(200, baseMap) },
+      { method: 'GET', path: expandUrl, respond: () => apiResponse(200, expandedMap) },
+      {
+        method: 'GET',
+        path: nodeUrl,
+        respond: () =>
+          apiResponse(
+            200,
+            nodeDetail({
+              key: IMPL_TYPE,
+              kind: 'type',
+              name: 'OrderServiceImpl',
+              qualifiedName: 'com.example.shop.service.OrderServiceImpl',
+              metadata: { stereotype: 'service', annotations: ['Service'] },
+              evidence: [
+                {
+                  id: 'ev-1',
+                  path: 'src/main/java/com/example/shop/service/OrderServiceImpl.java',
+                  startLine: 8,
+                  startCol: 1,
+                  endLine: 15,
+                  endCol: 5,
+                  sourceType: 'code',
+                  producerType: 'adapter',
+                  producerId: 'java-analyzer',
+                  producerVersion: '0.1.0',
+                  note: null,
+                },
+              ],
+            }),
+          ),
+      },
+      {
+        method: 'GET',
+        path: snippetUrl,
+        respond: () =>
+          apiResponse(200, {
+            evidenceId: 'ev-1',
+            path: 'src/main/java/com/example/shop/service/OrderServiceImpl.java',
+            startLine: 8,
+            startCol: 1,
+            endLine: 15,
+            endCol: 5,
+            contextLines: 3,
+            maxLines: 80,
+            fromLine: 5,
+            toLine: 9,
+            truncated: false,
+            lines: [
+              { line: 5, text: 'linha 5' },
+              { line: 8, text: '<script>alert("x")</script>' },
+              { line: 9, text: 'linha 9' },
+            ],
+          }),
+      },
+    ])
+
+    renderAt(
+      `/runs/${RUN_ID}/architecture?view=module&module=${encodeURIComponent(MODULE_KEY)}`,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
+    expect(screen.getByText('Grupos por camada e estereótipo')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir funções de OrderServiceImpl' }))
+
+    expect(await screen.findByRole('heading', { name: 'Funções expandidas (1)' })).toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('expand')).toBe(IMPL_TYPE)
+    expect(screen.getByRole('button', { name: 'Selecionar place' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar OrderServiceImpl' }))
+    expect(await screen.findByRole('heading', { name: 'OrderServiceImpl' })).toBeInTheDocument()
+    expect(screen.getByText(/"stereotype": "service"/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver trecho' }))
+    const drawer = await screen.findByRole('complementary', { name: 'Gaveta de evidência' })
+    const snippet = await within(drawer).findByLabelText(/Trecho de/)
+    expect(snippet.querySelector('script')).toBeNull()
+    expect(snippet).toHaveTextContent('<script>alert("x")</script>')
+    expect(snippet.querySelectorAll('[data-in-span="true"]').length).toBeGreaterThan(0)
+    expect(new URLSearchParams(window.location.search).get('evidence')).toBe('ev-1')
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar evidência' }))
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('evidence')).toBeNull(),
+    )
+  })
+
+  it('exploração acumula vizinhança, expande sob demanda e aplica filtros na URL', async () => {
+    const neighborsUrl = new RegExp(`^/api/runs/${RUN_ID}/neighbors\\?`)
+    const nodeUrl = new RegExp(`^/api/runs/${RUN_ID}/node\\?`)
+    const implNeighbor = nodeSummary({
+      key: PLACE_IMPL,
+      kind: 'function',
+      name: 'place',
+      qualifiedName: 'com.example.shop.service.OrderServiceImpl#place(Order)',
+      layer: 'backend.service',
+    })
+    const controllerNeighbor = nodeSummary({
+      key: CONTROLLER_CREATE,
+      kind: 'function',
+      name: 'create',
+      qualifiedName: 'com.example.shop.web.OrderController#create(OrderRequest)',
+      layer: 'backend.controller',
+    })
+    const tableNeighbor = nodeSummary({
+      key: TABLE_KEY,
+      kind: 'table',
+      name: 'orders',
+      qualifiedName: 'public.orders',
+      layer: 'backend.table',
+    })
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: nodeUrl,
+        respond: (url) => {
+          const key = new URL(url, 'http://localhost').searchParams.get('key') ?? ''
+          return apiResponse(
+            200,
+            nodeDetail({
+              key,
+              name: key === PLACE_IMPL ? 'place' : 'place',
+              parentKey: key === PLACE_IMPL ? IMPL_TYPE : SERVICE_TYPE,
+            }),
+          )
+        },
+      },
+      {
+        method: 'GET',
+        path: neighborsUrl,
+        respond: (url) => {
+          const params = new URL(url, 'http://localhost').searchParams
+          const key = params.get('key') ?? ''
+          const direction = params.get('direction') ?? 'both'
+          const limit = Number(params.get('limit') ?? 50)
+          if (key === PLACE_IMPL) {
+            return apiResponse(200, {
+              nodeKey: key,
+              direction,
+              kind: null,
+              limit,
+              truncated: false,
+              items:
+                direction === 'out'
+                  ? []
+                  : [
+                      {
+                        direction: 'out',
+                        neighbor: tableNeighbor,
+                        edge: edgeView({
+                          key: 'edge:writes:1',
+                          kind: 'writes',
+                          fromKey: PLACE_IMPL,
+                          toKey: TABLE_KEY,
+                          derivation: 'inferred',
+                          attributes: { mode: 'sync' },
+                        }),
+                      },
+                    ],
+            })
+          }
+          if (direction === 'out') {
+            return apiResponse(200, {
+              nodeKey: key,
+              direction,
+              kind: null,
+              limit,
+              truncated: false,
+              items: [
+                {
+                  direction: 'out',
+                  neighbor: implNeighbor,
+                  edge: edgeView({
+                    key: 'edge:calls:1',
+                    derivation: 'inferred',
+                    heuristicId: 'interface-dispatch',
+                    heuristicVersion: '1',
+                    confidence: 'medium',
+                    attributes: { mode: 'sync' },
+                  }),
+                },
+              ],
+            })
+          }
+          return apiResponse(200, {
+            nodeKey: key,
+            direction,
+            kind: null,
+            limit,
+            truncated: limit === 50,
+            items: [
+              {
+                direction: 'out',
+                neighbor: implNeighbor,
+                edge: edgeView({
+                  derivation: 'inferred',
+                  heuristicId: 'interface-dispatch',
+                  heuristicVersion: '1',
+                  confidence: 'medium',
+                }),
+              },
+              {
+                direction: 'in',
+                neighbor: controllerNeighbor,
+                edge: edgeView({
+                  key: 'edge:calls:2',
+                  fromKey: CONTROLLER_CREATE,
+                  toKey: PLACE_SERVICE,
+                  attributes: { mode: 'sync' },
+                }),
+              },
+            ],
+          })
+        },
+      },
+    ])
+
+    renderAt(
+      `/runs/${RUN_ID}/architecture?view=explore&node=${encodeURIComponent(PLACE_SERVICE)}`,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Explorando: place' })).toBeInTheDocument()
+    expect(await screen.findByText(/truncada em 50 itens/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nós no grafo (3)' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Mapa de exploração da vizinhança' }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Expandir vizinhança de place (${PLACE_IMPL})`,
+      }),
+    )
+    expect(await screen.findByRole('heading', { name: 'Nós no grafo (4)' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Selecionar orders (${TABLE_KEY})` }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Selecionar place (${PLACE_IMPL})`,
+      }),
+    )
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('node')).toBe(PLACE_IMPL),
+    )
+    expect(screen.getByRole('heading', { name: 'Nós no grafo (4)' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aumentar limite' }))
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('limit')).toBe('100'),
+    )
+    expect(await screen.findByRole('heading', { name: 'Nós no grafo (2)' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Direção'), { target: { value: 'out' } })
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('direction')).toBe('out'),
+    )
+    expect(await screen.findByRole('heading', { name: 'Nós no grafo (1)' })).toBeInTheDocument()
+    const params = new URLSearchParams(window.location.search)
+    expect(params.get('view')).toBe('explore')
+    expect(params.get('limit')).toBe('100')
+  })
+
+  it('busca global abre com Ctrl+K, fecha com Esc e navega ao nó no contexto', async () => {
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/search?q=place&limit=10`,
+        respond: () =>
+          apiResponse(200, {
+            q: 'place',
+            limit: 10,
+            truncated: true,
+            items: [
+              nodeSummary({
+                key: PLACE_SERVICE,
+                kind: 'function',
+                name: 'place',
+                qualifiedName: 'com.example.shop.service.OrderService#place(Order)',
+              }),
+            ],
+          }),
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/node\?/,
+        respond: () => apiResponse(200, nodeDetail()),
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/neighbors\?/,
+        respond: () =>
+          apiResponse(200, {
+            nodeKey: PLACE_SERVICE,
+            direction: 'both',
+            kind: null,
+            limit: 50,
+            truncated: false,
+            items: [],
+          }),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/flows`)
+    expect(await screen.findByRole('heading', { name: 'Fluxos' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Buscar no modelo/ })).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const dialog = await screen.findByRole('dialog', { name: 'Busca global no modelo' })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: /Buscar no modelo/ }))
+    const reopened = await screen.findByRole('dialog', { name: 'Busca global no modelo' })
+    fireEvent.change(within(reopened).getByLabelText('Termo de busca'), {
+      target: { value: 'place' },
+    })
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Buscar' }))
+
+    const result = await within(reopened).findByRole('button', { name: /place/ })
+    expect(within(reopened).getByText(/Busca truncada em 10 resultados/)).toBeInTheDocument()
+    fireEvent.click(result)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(
+      await screen.findByRole('heading', { name: 'Explorando: place' }),
+    ).toBeInTheDocument()
+    const url = new URL(window.location.href)
+    expect(url.pathname).toBe(`/runs/${RUN_ID}/architecture`)
+    expect(url.searchParams.get('view')).toBe('explore')
+    expect(url.searchParams.get('node')).toBe(PLACE_SERVICE)
+  })
+
+  it('mapa do módulo exibe erro estável com código e permite tentar novamente', async () => {
+    let calls = 0
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/module-map\?/,
+        respond: () => {
+          calls += 1
+          if (calls === 1) {
+            return apiResponse(404, {
+              error: { code: 'MODULE_NOT_FOUND', message: 'Módulo não encontrado' },
+            })
+          }
+          return apiResponse(200, moduleMapBody())
+        },
+      },
+    ])
+
+    renderAt(
+      `/runs/${RUN_ID}/architecture?view=module&module=${encodeURIComponent('module:maven:missing')}`,
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Módulo não encontrado')
+    expect(alert).toHaveTextContent('MODULE_NOT_FOUND')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tentar novamente' }))
+    expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
+    expect(calls).toBe(2)
   })
 })

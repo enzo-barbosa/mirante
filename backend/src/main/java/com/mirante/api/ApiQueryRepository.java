@@ -24,6 +24,11 @@ public class ApiQueryRepository {
 
   public record NodeAggregate(String moduleKey, String kind, String layer, int count) {}
 
+  public record ModuleTypeRow(
+      ApiDtos.NodeSummary node, String layer, String stereotype, int total) {}
+
+  public record ExpandableType(long id, ApiDtos.NodeSummary node) {}
+
   public record NodeRow(
       String key,
       String kind,
@@ -121,6 +126,248 @@ public class ApiQueryRepository {
                     rs.getString("kind"),
                     rs.getString("layer"),
                     rs.getInt("node_count")))
+        .list();
+  }
+
+  public List<ApiDtos.NodeSummary> destinations(UUID runId, int fetchLimit) {
+    return jdbc.sql(
+            """
+            SELECT node_key, kind, name, qualified_name, layer
+            FROM node
+            WHERE run_id = :runId AND kind IN ('table', 'external_service')
+            ORDER BY kind, node_key
+            LIMIT :fetchLimit
+            """)
+        .param("runId", runId)
+        .param("fetchLimit", fetchLimit)
+        .query((rs, rowNum) -> summary(rs))
+        .list();
+  }
+
+  public List<ApiDtos.AggregatedEdge> aggregatedEdges(UUID runId, int fetchLimit) {
+    return jdbc.sql(
+            """
+            WITH edge_groups AS (
+              SELECT e.kind,
+                CASE WHEN f.kind = 'module' THEN f.node_key
+                     WHEN f.kind IN ('table', 'external_service') THEN NULL
+                     ELSE f.module_key END AS from_key,
+                CASE WHEN t.kind IN ('table', 'external_service', 'module') THEN t.node_key
+                     ELSE t.module_key END AS to_key
+              FROM edge e
+              JOIN node f ON f.id = e.from_node_id
+              JOIN node t ON t.id = e.to_node_id
+              WHERE e.run_id = :runId
+            )
+            SELECT g.from_key, g.to_key, g.kind, count(*)::int AS edge_count
+            FROM edge_groups g
+            JOIN node fm ON fm.run_id = :runId AND fm.node_key = g.from_key
+              AND fm.kind = 'module'
+            JOIN node tt ON tt.run_id = :runId AND tt.node_key = g.to_key
+              AND (tt.kind = 'module' OR tt.kind IN ('table', 'external_service'))
+            WHERE g.from_key IS NOT NULL AND g.to_key IS NOT NULL
+              AND g.from_key <> g.to_key
+            GROUP BY g.from_key, g.to_key, g.kind
+            ORDER BY g.from_key, g.to_key, g.kind
+            LIMIT :fetchLimit
+            """)
+        .param("runId", runId)
+        .param("fetchLimit", fetchLimit)
+        .query(
+            (rs, rowNum) ->
+                new ApiDtos.AggregatedEdge(
+                    rs.getString("from_key"),
+                    rs.getString("to_key"),
+                    rs.getString("kind"),
+                    rs.getInt("edge_count")))
+        .list();
+  }
+
+  public Optional<ApiDtos.NodeSummary> moduleSummary(UUID runId, String key) {
+    return jdbc.sql(
+            """
+            SELECT node_key, kind, name, qualified_name, layer
+            FROM node
+            WHERE run_id = :runId AND node_key = :key AND kind = 'module'
+            """)
+        .param("runId", runId)
+        .param("key", key)
+        .query((rs, rowNum) -> summary(rs))
+        .list()
+        .stream()
+        .findFirst();
+  }
+
+  public List<ModuleTypeRow> moduleTypes(UUID runId, String moduleKey, int limit) {
+    return jdbc.sql(
+            """
+            WITH grouped AS (
+              SELECT n.node_key, n.kind, n.name, n.qualified_name, n.layer,
+                COALESCE(NULLIF(n.layer, ''), 'unknown') AS effective_layer,
+                COALESCE(NULLIF(n.metadata->>'stereotype', ''), 'unknown')
+                  AS effective_stereotype,
+                row_number() OVER (
+                  PARTITION BY COALESCE(NULLIF(n.layer, ''), 'unknown'),
+                    COALESCE(NULLIF(n.metadata->>'stereotype', ''), 'unknown')
+                  ORDER BY n.node_key
+                ) AS rn,
+                count(*) OVER (
+                  PARTITION BY COALESCE(NULLIF(n.layer, ''), 'unknown'),
+                    COALESCE(NULLIF(n.metadata->>'stereotype', ''), 'unknown')
+                )::int AS total
+              FROM node n
+              WHERE n.run_id = :runId AND n.module_key = :moduleKey
+                AND n.kind IN ('type', 'ui_component')
+            )
+            SELECT node_key, kind, name, qualified_name, layer, effective_layer,
+              effective_stereotype, total
+            FROM grouped
+            WHERE rn <= :limit
+            ORDER BY effective_layer, effective_stereotype, node_key
+            """)
+        .param("runId", runId)
+        .param("moduleKey", moduleKey)
+        .param("limit", limit)
+        .query(
+            (rs, rowNum) ->
+                new ModuleTypeRow(
+                    summary(rs),
+                    rs.getString("effective_layer"),
+                    rs.getString("effective_stereotype"),
+                    rs.getInt("total")))
+        .list();
+  }
+
+  public List<ApiDtos.NodeSummary> moduleSurrounding(
+      UUID runId, String moduleKey, int fetchLimit) {
+    return jdbc.sql(
+            """
+            SELECT node_key, kind, name, qualified_name, layer
+            FROM node
+            WHERE run_id = :runId AND module_key = :moduleKey
+              AND kind IN ('endpoint', 'table', 'external_service')
+            ORDER BY kind, node_key
+            LIMIT :fetchLimit
+            """)
+        .param("runId", runId)
+        .param("moduleKey", moduleKey)
+        .param("fetchLimit", fetchLimit)
+        .query((rs, rowNum) -> summary(rs))
+        .list();
+  }
+
+  public Optional<ExpandableType> expandableType(
+      UUID runId, String moduleKey, String key) {
+    return jdbc.sql(
+            """
+            SELECT id, node_key, kind, name, qualified_name, layer
+            FROM node
+            WHERE run_id = :runId AND module_key = :moduleKey AND node_key = :key
+              AND kind IN ('type', 'ui_component')
+            """)
+        .param("runId", runId)
+        .param("moduleKey", moduleKey)
+        .param("key", key)
+        .query(
+            (rs, rowNum) ->
+                new ExpandableType(
+                    rs.getLong("id"),
+                    new ApiDtos.NodeSummary(
+                        rs.getString("node_key"),
+                        rs.getString("kind"),
+                        rs.getString("name"),
+                        rs.getString("qualified_name"),
+                        rs.getString("layer"))))
+        .list()
+        .stream()
+        .findFirst();
+  }
+
+  public List<ApiDtos.NodeSummary> childFunctions(
+      UUID runId, long parentId, int fetchLimit) {
+    return jdbc.sql(
+            """
+            SELECT node_key, kind, name, qualified_name, layer
+            FROM node
+            WHERE run_id = :runId AND parent_id = :parentId AND kind = 'function'
+            ORDER BY node_key
+            LIMIT :fetchLimit
+            """)
+        .param("runId", runId)
+        .param("parentId", parentId)
+        .param("fetchLimit", fetchLimit)
+        .query((rs, rowNum) -> summary(rs))
+        .list();
+  }
+
+  public int childFunctionCount(UUID runId, long parentId) {
+    Integer count =
+        jdbc.sql(
+                """
+                SELECT count(*)::int
+                FROM node
+                WHERE run_id = :runId AND parent_id = :parentId AND kind = 'function'
+                """)
+            .param("runId", runId)
+            .param("parentId", parentId)
+            .query(Integer.class)
+            .single();
+    return count == null ? 0 : count;
+  }
+
+  public List<ApiDtos.EdgeSummary> moduleEdges(
+      UUID runId, String moduleKey, Long expandId, int fetchLimit) {
+    String expandClause = expandId == null ? "" : " OR (n.parent_id = :expandId)";
+    String sql =
+        """
+        WITH visible AS (
+          SELECT n.id, n.node_key
+          FROM node n
+          WHERE n.run_id = :runId
+            AND (
+              (n.module_key = :moduleKey
+                AND n.kind IN ('type', 'ui_component', 'endpoint', 'table', 'external_service'))
+              %s
+            )
+        )
+        SELECT e.edge_key, e.kind, f.node_key AS from_key, t.node_key AS to_key,
+          e.discriminator, e.derivation
+        FROM edge e
+        JOIN visible f ON f.id = e.from_node_id
+        JOIN visible t ON t.id = e.to_node_id
+        WHERE e.run_id = :runId
+        ORDER BY CASE e.kind
+          WHEN 'calls_external' THEN 1
+          WHEN 'writes' THEN 2
+          WHEN 'reads' THEN 3
+          WHEN 'http_calls' THEN 4
+          WHEN 'maps_to' THEN 5
+          WHEN 'handled_by' THEN 6
+          WHEN 'implements' THEN 7
+          WHEN 'extends' THEN 8
+          WHEN 'depends_on' THEN 9
+          WHEN 'calls' THEN 10
+          WHEN 'renders' THEN 11
+          ELSE 50 END,
+          e.edge_key
+        LIMIT :fetchLimit
+        """
+            .formatted(expandClause);
+    var spec =
+        jdbc.sql(sql)
+            .param("runId", runId)
+            .param("moduleKey", moduleKey)
+            .param("fetchLimit", fetchLimit);
+    if (expandId != null) spec = spec.param("expandId", expandId);
+    return spec.query(
+            (rs, rowNum) ->
+                new ApiDtos.EdgeSummary(
+                    rs.getString("edge_key"),
+                    rs.getString("kind"),
+                    rs.getString("from_key"),
+                    rs.getString("to_key"),
+                    rs.getString("discriminator"),
+                    rs.getString("derivation")))
         .list();
   }
 
@@ -491,6 +738,15 @@ public class ApiQueryRepository {
         rs.getString("neighbor_name"),
         rs.getString("neighbor_qualified_name"),
         rs.getString("neighbor_layer"));
+  }
+
+  private static ApiDtos.NodeSummary summary(ResultSet rs) throws SQLException {
+    return new ApiDtos.NodeSummary(
+        rs.getString("node_key"),
+        rs.getString("kind"),
+        rs.getString("name"),
+        rs.getString("qualified_name"),
+        rs.getString("layer"));
   }
 
   private JsonNode parseJson(String value) {

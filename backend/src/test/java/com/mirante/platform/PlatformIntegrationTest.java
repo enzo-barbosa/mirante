@@ -45,6 +45,7 @@ class PlatformIntegrationTest {
       List.of(
           "",
           "/overview",
+          "/module-map?key=module",
           "/node?key=key",
           "/neighbors?key=key",
           "/flows",

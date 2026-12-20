@@ -73,6 +73,175 @@ export interface RunStatus {
   updatedAt: string
 }
 
+export interface NodeSummary {
+  key: string
+  kind: string
+  name: string
+  qualifiedName: string | null
+  layer: string | null
+}
+
+export interface Totals {
+  nodes: number
+  types: number
+  functions: number
+  endpoints: number
+  tables: number
+  externalServices: number
+  unresolved: number
+}
+
+export interface ModuleOverview {
+  key: string
+  name: string
+  qualifiedName: string | null
+  totals: Totals
+  byKind: Record<string, number>
+  byLayer: Record<string, number>
+}
+
+export interface AggregatedEdge {
+  fromKey: string
+  toKey: string
+  kind: string
+  count: number
+}
+
+export interface Overview {
+  modules: ModuleOverview[]
+  totals: Totals
+  byKind: Record<string, number>
+  byLayer: Record<string, number>
+  destinations: NodeSummary[]
+  destinationsTruncated: boolean
+  aggregatedEdges: AggregatedEdge[]
+  aggregatedEdgesTruncated: boolean
+}
+
+export interface RunSummary {
+  runId: string
+  status: RunStatusValue
+  stage: string | null
+  progress: number
+  versions: Record<string, unknown>
+  summary: Record<string, unknown>
+  coverage: { metrics: Record<string, number> }
+}
+
+export interface EvidenceView {
+  id: string
+  path: string
+  startLine: number
+  startCol: number
+  endLine: number
+  endCol: number
+  sourceType: string
+  producerType: string
+  producerId: string
+  producerVersion: string
+  note: string | null
+}
+
+export interface NodeDetail extends NodeSummary {
+  language: string | null
+  moduleKey: string | null
+  parentKey: string | null
+  derivation: string
+  confidence: string | null
+  metadata: unknown
+  evidence: EvidenceView[]
+}
+
+export interface EdgeView {
+  key: string
+  kind: string
+  fromKey: string
+  toKey: string
+  discriminator: string | null
+  derivation: string
+  confidence: string | null
+  heuristicId: string | null
+  heuristicVersion: string | null
+  attributes: Record<string, unknown>
+  evidenceIds: string[]
+}
+
+export interface EdgeSummary {
+  key: string
+  kind: string
+  fromKey: string
+  toKey: string
+  discriminator: string | null
+  derivation: string
+}
+
+export interface NeighborItem {
+  direction: string
+  neighbor: NodeSummary
+  edge: EdgeView
+}
+
+export interface Neighbors {
+  nodeKey: string
+  direction: string
+  kind: string | null
+  limit: number
+  truncated: boolean
+  items: NeighborItem[]
+}
+
+export interface ModuleTypeGroup {
+  layer: string
+  stereotype: string
+  count: number
+  truncated: boolean
+  nodes: NodeSummary[]
+}
+
+export interface ExpandedFunctions {
+  typeKey: string
+  total: number
+  truncated: boolean
+  items: NodeSummary[]
+}
+
+export interface ModuleMap {
+  module: NodeSummary
+  groups: ModuleTypeGroup[]
+  surrounding: NodeSummary[]
+  surroundingTruncated: boolean
+  expandedFunctions: ExpandedFunctions | null
+  edges: EdgeSummary[]
+  edgesTruncated: boolean
+}
+
+export interface SearchResult {
+  q: string
+  limit: number
+  truncated: boolean
+  items: NodeSummary[]
+}
+
+export interface SnippetLine {
+  line: number
+  text: string
+}
+
+export interface Snippet {
+  evidenceId: string
+  path: string
+  startLine: number
+  startCol: number
+  endLine: number
+  endCol: number
+  contextLines: number
+  maxLines: number
+  fromLine: number
+  toLine: number
+  truncated: boolean
+  lines: SnippetLine[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -100,6 +269,7 @@ export function readCookie(name: string): string | null {
 interface RequestOptions {
   method?: string
   body?: unknown
+  signal?: AbortSignal
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -123,8 +293,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       headers,
       body,
       credentials: 'same-origin',
+      signal: options.signal,
     })
-  } catch {
+  } catch (err) {
+    if (options.signal?.aborted) throw err
     throw new ApiError(0, 'NETWORK_ERROR', 'Não foi possível conectar ao servidor')
   }
   if (response.status === 401 && typeof window !== 'undefined') {
@@ -149,6 +321,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     )
   }
   return data as T
+}
+
+function withQuery(path: string, params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [name, value] of Object.entries(params)) {
+    if (value === null || value === undefined || value === '') continue
+    search.set(name, String(value))
+  }
+  const query = search.toString()
+  return query ? `${path}?${query}` : path
 }
 
 export const api = {
@@ -184,4 +366,68 @@ export const api = {
     request<RunStatus>(`/api/runs/${encodeURIComponent(runId)}/status`),
   cancelRun: (runId: string) =>
     request<RunStatus>(`/api/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
+  runSummary: (runId: string, signal?: AbortSignal) =>
+    request<RunSummary>(`/api/runs/${encodeURIComponent(runId)}`, { signal }),
+  overview: (runId: string, signal?: AbortSignal) =>
+    request<Overview>(`/api/runs/${encodeURIComponent(runId)}/overview`, { signal }),
+  moduleMap: (
+    runId: string,
+    key: string,
+    options: { expand?: string | null; limit?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<ModuleMap>(
+      withQuery(`/api/runs/${encodeURIComponent(runId)}/module-map`, {
+        key,
+        expand: options.expand,
+        limit: options.limit,
+      }),
+      { signal },
+    ),
+  node: (runId: string, key: string, signal?: AbortSignal) =>
+    request<NodeDetail>(
+      withQuery(`/api/runs/${encodeURIComponent(runId)}/node`, { key }),
+      { signal },
+    ),
+  neighbors: (
+    runId: string,
+    key: string,
+    options: { direction?: string | null; kind?: string | null; limit?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<Neighbors>(
+      withQuery(`/api/runs/${encodeURIComponent(runId)}/neighbors`, {
+        key,
+        direction: options.direction,
+        kind: options.kind,
+        limit: options.limit,
+      }),
+      { signal },
+    ),
+  search: (
+    runId: string,
+    q: string,
+    options: { limit?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<SearchResult>(
+      withQuery(`/api/runs/${encodeURIComponent(runId)}/search`, {
+        q,
+        limit: options.limit,
+      }),
+      { signal },
+    ),
+  snippet: (
+    runId: string,
+    evidenceId: string,
+    options: { contextLines?: number; maxLines?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<Snippet>(
+      withQuery(
+        `/api/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(evidenceId)}/snippet`,
+        { contextLines: options.contextLines, maxLines: options.maxLines },
+      ),
+      { signal },
+    ),
 }

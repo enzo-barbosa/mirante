@@ -33,6 +33,15 @@ public class ApiQueryController {
     return service.overview(runId);
   }
 
+  @GetMapping("/module-map")
+  public ApiDtos.ModuleMap moduleMap(
+      @PathVariable UUID runId,
+      @RequestParam(name = "key") String key,
+      @RequestParam(name = "expand", required = false) String expand,
+      @RequestParam(name = "limit", defaultValue = "50") int limit) {
+    return service.moduleMap(runId, key, expand, limit);
+  }
+
   @GetMapping("/node")
   public ApiDtos.NodeDetail node(
       @PathVariable UUID runId, @RequestParam(name = "key") String key) {

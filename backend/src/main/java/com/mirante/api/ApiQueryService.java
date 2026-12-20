@@ -1,8 +1,11 @@
 package com.mirante.api;
 
+import com.mirante.api.ApiQueryRepository.ModuleTypeRow;
 import com.mirante.persistence.entity.AnalysisRun;
 import com.mirante.persistence.repository.AnalysisRunRepository;
 import com.mirante.platform.CurrentUserService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -15,6 +18,9 @@ import tools.jackson.databind.ObjectMapper;
 /** Regras de consulta, validação de parâmetros e montagem dos DTOs da API (F2d). */
 @Service
 public class ApiQueryService {
+
+  private static final int DESTINATIONS_LIMIT = 200;
+  private static final int AGGREGATED_EDGES_LIMIT = 500;
 
   private final ApiQueryRepository queries;
   private final EvidenceSnippetService snippets;
@@ -116,9 +122,112 @@ public class ApiQueryService {
                         moduleKinds.get(module.key()),
                         moduleLayers.get(module.key())))
             .toList();
+    List<ApiDtos.NodeSummary> fetchedDestinations =
+        queries.destinations(runId, DESTINATIONS_LIMIT + 1);
+    boolean destinationsTruncated = fetchedDestinations.size() > DESTINATIONS_LIMIT;
+    List<ApiDtos.NodeSummary> destinations =
+        destinationsTruncated
+            ? List.copyOf(fetchedDestinations.subList(0, DESTINATIONS_LIMIT))
+            : List.copyOf(fetchedDestinations);
+    List<ApiDtos.AggregatedEdge> fetchedEdges =
+        queries.aggregatedEdges(runId, AGGREGATED_EDGES_LIMIT + 1);
+    boolean aggregatedEdgesTruncated = fetchedEdges.size() > AGGREGATED_EDGES_LIMIT;
+    List<ApiDtos.AggregatedEdge> aggregatedEdges =
+        aggregatedEdgesTruncated
+            ? List.copyOf(fetchedEdges.subList(0, AGGREGATED_EDGES_LIMIT))
+            : List.copyOf(fetchedEdges);
     return new ApiDtos.Overview(
-        moduleItems, totals(globalKinds), globalKinds, globalLayers);
+        moduleItems,
+        totals(globalKinds),
+        globalKinds,
+        globalLayers,
+        destinations,
+        destinationsTruncated,
+        aggregatedEdges,
+        aggregatedEdgesTruncated);
   }
+
+  public ApiDtos.ModuleMap moduleMap(UUID runId, String key, String expand, int limit) {
+    requireReadableRun(runId);
+    String validatedKey = requiredParameter(key, "key", 512);
+    String validatedExpand = optionalParameter(expand, "expand", 512);
+    int validatedLimit = range(limit, 1, 200, "limit");
+    ApiDtos.NodeSummary module =
+        queries
+            .moduleSummary(runId, validatedKey)
+            .orElseThrow(ApiQueryService::moduleNotFound);
+    List<ApiDtos.ModuleTypeGroup> groups =
+        moduleGroups(queries.moduleTypes(runId, validatedKey, validatedLimit));
+    List<ApiDtos.NodeSummary> fetchedSurrounding =
+        queries.moduleSurrounding(runId, validatedKey, validatedLimit + 1);
+    boolean surroundingTruncated = fetchedSurrounding.size() > validatedLimit;
+    List<ApiDtos.NodeSummary> surrounding =
+        surroundingTruncated
+            ? List.copyOf(fetchedSurrounding.subList(0, validatedLimit))
+            : List.copyOf(fetchedSurrounding);
+    ApiDtos.ExpandedFunctions expandedFunctions = null;
+    Long expandId = null;
+    if (validatedExpand != null) {
+      var expandable =
+          queries
+              .expandableType(runId, validatedKey, validatedExpand)
+              .orElseThrow(ApiQueryService::nodeNotFound);
+      expandId = expandable.id();
+      List<ApiDtos.NodeSummary> fetchedFunctions =
+          queries.childFunctions(runId, expandId, validatedLimit + 1);
+      boolean functionsTruncated = fetchedFunctions.size() > validatedLimit;
+      List<ApiDtos.NodeSummary> functions =
+          functionsTruncated
+              ? List.copyOf(fetchedFunctions.subList(0, validatedLimit))
+              : List.copyOf(fetchedFunctions);
+      expandedFunctions =
+          new ApiDtos.ExpandedFunctions(
+              validatedExpand,
+              queries.childFunctionCount(runId, expandId),
+              functionsTruncated,
+              functions);
+    }
+    List<ApiDtos.EdgeSummary> fetchedEdges =
+        queries.moduleEdges(runId, validatedKey, expandId, validatedLimit + 1);
+    boolean edgesTruncated = fetchedEdges.size() > validatedLimit;
+    List<ApiDtos.EdgeSummary> edges =
+        edgesTruncated
+            ? List.copyOf(fetchedEdges.subList(0, validatedLimit))
+            : List.copyOf(fetchedEdges);
+    return new ApiDtos.ModuleMap(
+        module,
+        groups,
+        surrounding,
+        surroundingTruncated,
+        expandedFunctions,
+        edges,
+        edgesTruncated);
+  }
+
+  private static List<ApiDtos.ModuleTypeGroup> moduleGroups(List<ModuleTypeRow> rows) {
+    Map<GroupKey, List<ApiDtos.NodeSummary>> nodes = new LinkedHashMap<>();
+    Map<GroupKey, Integer> totals = new LinkedHashMap<>();
+    for (ModuleTypeRow row : rows) {
+      GroupKey group = new GroupKey(row.layer(), row.stereotype());
+      nodes.computeIfAbsent(group, ignored -> new ArrayList<>()).add(row.node());
+      totals.put(group, row.total());
+    }
+    return nodes.entrySet().stream()
+        .map(
+            entry -> {
+              GroupKey group = entry.getKey();
+              int total = totals.get(group);
+              return new ApiDtos.ModuleTypeGroup(
+                  group.layer(),
+                  group.stereotype(),
+                  total,
+                  total > entry.getValue().size(),
+                  List.copyOf(entry.getValue()));
+            })
+        .toList();
+  }
+
+  private record GroupKey(String layer, String stereotype) {}
 
   public ApiDtos.NodeDetail node(UUID runId, String key) {
     requireReadableRun(runId);
@@ -126,7 +235,7 @@ public class ApiQueryService {
     var row =
         queries
             .node(runId, validatedKey)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NODE_NOT_FOUND", "Nó não encontrado"));
+            .orElseThrow(ApiQueryService::nodeNotFound);
     JsonNode metadata = parseJson(row.metadataJson());
     return new ApiDtos.NodeDetail(
         row.key(),
@@ -153,7 +262,7 @@ public class ApiQueryService {
     long nodeId =
         queries
             .nodeId(runId, validatedKey)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NODE_NOT_FOUND", "Nó não encontrado"));
+            .orElseThrow(ApiQueryService::nodeNotFound);
     List<ApiDtos.NeighborItem> fetched =
         queries.neighbors(
             runId, nodeId, validatedDirection, validatedKind, validatedLimit + 1);
@@ -221,6 +330,14 @@ public class ApiQueryService {
     return new ApiException(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "Run não encontrado");
   }
 
+  private static ApiException moduleNotFound() {
+    return new ApiException(HttpStatus.NOT_FOUND, "MODULE_NOT_FOUND", "Módulo não encontrado");
+  }
+
+  private static ApiException nodeNotFound() {
+    return new ApiException(HttpStatus.NOT_FOUND, "NODE_NOT_FOUND", "Nó não encontrado");
+  }
+
   private JsonNode parseJson(String value) {
     try {
       return objectMapper.readTree(value == null || value.isBlank() ? "{}" : value);
@@ -264,6 +381,12 @@ public class ApiQueryService {
 
   private static String requiredParameter(String value, String name, int maxLength) {
     if (value == null || value.isBlank() || value.length() > maxLength) throw invalid(name);
+    return value;
+  }
+
+  private static String optionalParameter(String value, String name, int maxLength) {
+    if (value == null) return null;
+    if (value.isBlank() || value.length() > maxLength) throw invalid(name);
     return value;
   }
 

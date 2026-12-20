@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
-import type { RunStatus } from '../api/client'
+import type { NodeSummary, RunStatus } from '../api/client'
 import { ErrorBanner, LoadingState } from '../components/Feedback'
+import { SearchDialog } from '../components/SearchDialog'
 import { StatusBadge } from '../components/StatusBadge'
+import {
+  architecturePath,
+  defaultArchitectureQuery,
+  parseArchitectureQuery,
+} from '../lib/architectureQuery'
 import { formatDateTime } from '../lib/format'
-import { Link, runPath } from '../lib/router'
+import { Link, runPath, useRouter } from '../lib/router'
 import type { RunSection } from '../lib/router'
+import { ArchitectureView } from './architecture/ArchitectureView'
 
 const STAGE_LABELS: Record<string, string> = {
   queued: 'Na fila',
@@ -26,6 +33,7 @@ const SECTION_TITLES: Record<RunSection, string> = {
 }
 
 export function RunPage({ runId, section }: { runId: string; section: RunSection }) {
+  const { search, navigate } = useRouter()
   const [status, setStatus] = useState<RunStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -77,6 +85,31 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
     }
   }
 
+  const onSearchSelect = (node: NodeSummary) => {
+    if (node.kind === 'module') {
+      navigate(
+        architecturePath(runId, {
+          ...defaultArchitectureQuery(),
+          view: 'module',
+          module: node.key,
+        }),
+      )
+      return
+    }
+    const current = parseArchitectureQuery(search)
+    const base = current.view === 'explore' ? current : defaultArchitectureQuery()
+    navigate(
+      architecturePath(runId, {
+        ...base,
+        view: 'explore',
+        node: node.key,
+        module: null,
+        expand: null,
+        evidence: null,
+      }),
+    )
+  }
+
   if (loading && !status) {
     return <LoadingState label="Carregando análise…" />
   }
@@ -94,9 +127,14 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
           <p className="eyebrow">Análise</p>
           <h1>Análise {runId.slice(0, 8)}</h1>
         </div>
-        <Link to="/" className="button button--ghost">
-          Projetos
-        </Link>
+        <div className="card__actions">
+          {status?.status === 'succeeded' ? (
+            <SearchDialog runId={runId} onSelect={onSearchSelect} />
+          ) : null}
+          <Link to="/" className="button button--ghost">
+            Projetos
+          </Link>
+        </div>
       </div>
 
       {status ? (
@@ -168,28 +206,30 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
         ))}
       </nav>
 
-      <section className="panel" aria-label={SECTION_TITLES[section]}>
-        <h2>{SECTION_TITLES[section]}</h2>
-        {section === 'architecture' ? (
-          <p className="muted">
-            {status?.status === 'succeeded'
-              ? 'As visões arquiteturais do modelo serão carregadas na F4b.'
-              : 'A visão arquitetural ficará disponível quando a análise concluir.'}
-          </p>
-        ) : null}
-        {section === 'flows' ? (
-          <p className="muted">
-            {status?.status === 'succeeded'
-              ? 'Os fluxos de operação serão carregados na F4c.'
-              : 'Os fluxos ficarão disponíveis quando a análise concluir.'}
-          </p>
-        ) : null}
-        {section === 'findings' ? (
-          <p className="muted">
-            Nenhum achado ainda. O motor de regras determinístico chega na F6.
-          </p>
-        ) : null}
-      </section>
+      {section === 'architecture' ? (
+        status?.status === 'succeeded' ? (
+          <ArchitectureView runId={runId} />
+        ) : (
+          <section className="panel" aria-label={SECTION_TITLES[section]}>
+            <h2>{SECTION_TITLES[section]}</h2>
+            <p className="muted">
+              A visão arquitetural ficará disponível quando a análise concluir.
+            </p>
+          </section>
+        )
+      ) : (
+        <section className="panel" aria-label={SECTION_TITLES[section]}>
+          <h2>{SECTION_TITLES[section]}</h2>
+          {section === 'flows' ? (
+            <p className="muted">Os fluxos de operação serão carregados na F4c.</p>
+          ) : null}
+          {section === 'findings' ? (
+            <p className="muted">
+              Nenhum achado ainda. O motor de regras determinístico chega na F6.
+            </p>
+          ) : null}
+        </section>
+      )}
     </>
   )
 }
