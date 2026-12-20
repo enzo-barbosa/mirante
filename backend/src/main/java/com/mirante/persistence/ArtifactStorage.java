@@ -1,0 +1,135 @@
+package com.mirante.persistence;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Service;
+
+/** Volume local: snapshots/<id>/ e runs/<id>/facts/<worker>-<versao>.json, com caminho seguro. */
+@Service
+public class ArtifactStorage {
+
+  public static final long MAX_ARTIFACT_BYTES = 64L * 1024 * 1024;
+  private static final Pattern SAFE_SEGMENT = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$");
+
+  public record StoredArtifact(
+      String kind,
+      String producerId,
+      String producerVersion,
+      String schemaVersion,
+      String relPath,
+      String sha256,
+      long sizeBytes) {}
+
+  private final StorageProperties properties;
+
+  public ArtifactStorage(StorageProperties properties) {
+    this.properties = properties;
+  }
+
+  public Path root() {
+    return properties.getRoot().toAbsolutePath().normalize();
+  }
+
+  public Path snapshotDirectory(UUID snapshotId) {
+    if (snapshotId == null) throw new StorageException("ARTIFACT_INVALID", "snapshotId ausente");
+    return root().resolve("snapshots").resolve(snapshotId.toString());
+  }
+
+  public StoredArtifact storeFacts(
+      UUID runId, String producerId, String producerVersion, String schemaVersion, String factsJson) {
+    if (runId == null) throw new StorageException("ARTIFACT_INVALID", "runId ausente");
+    if (!safeSegment(producerId) || !safeSegment(producerVersion) || !safeSegment(schemaVersion)) {
+      throw new StorageException("ARTIFACT_INVALID", "produtor/versão/schema inválidos");
+    }
+    if (factsJson == null) throw new StorageException("ARTIFACT_INVALID", "conteúdo ausente");
+    byte[] bytes = factsJson.getBytes(StandardCharsets.UTF_8);
+    if (bytes.length > MAX_ARTIFACT_BYTES) {
+      throw new StorageException("ARTIFACT_TOO_LARGE", "artefato facts acima do limite");
+    }
+    String relative = "runs/" + runId + "/facts/" + producerId + "-" + producerVersion + ".json";
+    Path target = safeResolve(relative);
+    if (Files.exists(target)) {
+      throw new StorageException("ARTIFACT_EXISTS", "artefato já existe para o run");
+    }
+    try {
+      Files.createDirectories(target.getParent());
+      Path temp = Files.createTempFile(target.getParent(), "." + target.getFileName(), ".tmp");
+      try {
+        Files.write(temp, bytes);
+        try {
+          Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+          Files.move(temp, target);
+        }
+      } catch (IOException | RuntimeException e) {
+        Files.deleteIfExists(temp);
+        throw e;
+      }
+    } catch (IOException e) {
+      throw new StorageException("ARTIFACT_WRITE_FAILED", "falha ao gravar artefato", e);
+    }
+    return new StoredArtifact(
+        "facts",
+        producerId,
+        producerVersion,
+        schemaVersion,
+        relative,
+        sha256Hex(bytes),
+        bytes.length);
+  }
+
+  public byte[] readArtifact(String relPath) {
+    Path path = safeResolve(relPath);
+    try {
+      return Files.readAllBytes(path);
+    } catch (IOException e) {
+      throw new StorageException("ARTIFACT_READ_FAILED", "falha ao ler artefato", e);
+    }
+  }
+
+  public void deleteArtifact(String relPath) {
+    try {
+      Files.deleteIfExists(safeResolve(relPath));
+    } catch (IOException e) {
+      throw new StorageException("ARTIFACT_DELETE_FAILED", "falha ao remover artefato", e);
+    }
+  }
+
+  Path safeResolve(String relPath) {
+    if (relPath == null || relPath.isBlank() || relPath.startsWith("/") || relPath.contains("\\")) {
+      throw new StorageException("ARTIFACT_INVALID", "caminho relativo inválido");
+    }
+    for (String segment : relPath.split("/")) {
+      if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+        throw new StorageException("ARTIFACT_INVALID", "caminho relativo inválido");
+      }
+    }
+    Path resolved = root().resolve(relPath).normalize();
+    if (!resolved.startsWith(root())) {
+      throw new StorageException("ARTIFACT_INVALID", "caminho fora do volume");
+    }
+    return resolved;
+  }
+
+  private static boolean safeSegment(String value) {
+    return value != null && SAFE_SEGMENT.matcher(value).matches();
+  }
+
+  private static String sha256Hex(byte[] bytes) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of().formatHex(digest.digest(bytes));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 indisponível", e);
+    }
+  }
+}
