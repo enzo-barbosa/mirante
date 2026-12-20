@@ -46,6 +46,7 @@ public class RunExecutionService {
     UUID snapshotId = claim.snapshotId();
     AnalysisPipelineService.PreparedRun prepared = null;
     try {
+      ensureNotCancelled(runId);
       Snapshot snapshot =
           snapshots
               .findById(snapshotId)
@@ -65,20 +66,26 @@ public class RunExecutionService {
                 .orElseThrow(
                     () -> new IngestionException("INGESTION_FAILED", "Snapshot ausente"));
       }
+      ensureNotCancelled(runId);
       if (!"ready".equals(snapshot.status)) {
         throw new IngestionException("INGESTION_FAILED", "Snapshot não está pronto");
       }
       state.updateStage(runId, "parsing", 30);
-      String factsJson = workerProcess.run(runId, snapshotId);
+      String factsJson = workerProcess.run(runId, snapshotId, monitor(runId));
+      ensureNotCancelled(runId);
       state.updateStage(runId, "correlating", 55);
       prepared = pipeline.prepare(runId, factsJson);
+      ensureNotCancelled(runId);
       state.updateStage(runId, "applying_rules", 75);
+      ensureNotCancelled(runId);
       state.updateStage(runId, "publishing", 90);
       String error = pipeline.publishPrepared(runId, prepared);
       if (error != null) {
         prepared = null;
         return;
       }
+    } catch (RunCancelledException e) {
+      cancel(runId, prepared);
     } catch (IngestionException e) {
       fail(runId, e.code(), e.getMessage(), prepared);
     } catch (WorkerException e) {
@@ -92,12 +99,38 @@ public class RunExecutionService {
     }
   }
 
+  private WorkerProcessRunner.RunMonitor monitor(UUID runId) {
+    return new WorkerProcessRunner.RunMonitor() {
+      @Override
+      public void heartbeat() {
+        state.heartbeat(runId);
+      }
+
+      @Override
+      public boolean isCancellationRequested() {
+        return state.shouldStop(runId);
+      }
+    };
+  }
+
+  private void ensureNotCancelled(UUID runId) {
+    if (state.shouldStop(runId)) {
+      throw new RunCancelledException("Análise cancelada");
+    }
+  }
+
+  private void cancel(UUID runId, AnalysisPipelineService.PreparedRun prepared) {
+    if (prepared != null) pipeline.discardPrepared(prepared);
+    publication.markCancelled(runId);
+  }
+
   private void fail(
       UUID runId,
       String code,
       String message,
       AnalysisPipelineService.PreparedRun prepared) {
     if (prepared != null) pipeline.discardPrepared(prepared);
-    publication.markFailed(runId, code, message);
+    if (state.shouldStop(runId)) publication.markCancelled(runId);
+    else publication.markFailed(runId, code, message);
   }
 }

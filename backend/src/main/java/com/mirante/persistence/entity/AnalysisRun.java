@@ -56,6 +56,12 @@ public class AnalysisRun {
   @Column(name = "updated_at", nullable = false)
   public Instant updatedAt;
 
+  @Column(name = "heartbeat_at")
+  public Instant heartbeatAt;
+
+  @Column(name = "cancel_requested_at")
+  public Instant cancelRequestedAt;
+
   protected AnalysisRun() {}
 
   public AnalysisRun(UUID id, UUID snapshotId, Instant createdAt) {

@@ -2,18 +2,19 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-20
-revisar_quando: mudar autenticação, sessão, CSRF, perfis de login, ownership, API de projetos, fila/worker/estágios/progresso, API de status ou catálogo de erros de plataforma
+revisar_quando: mudar autenticação, sessão, CSRF, perfis de login, ownership, API de projetos, fila/worker/estágios/progresso, cancelamento/heartbeat/recuperação, API de status ou catálogo de erros de plataforma
 ---
 
 # Arquitetura — Plataforma: contas, sessão, CSRF, projetos, fila e worker
 
-Dono do contrato de **contas Google, sessão no servidor, CSRF, perfis de login, ownership, API de projetos (F3a) e fila/worker/estágios/progresso/status da análise (F3d)**. A decisão está no [ADR-0008](../adr/0008-contas-fila-e-limites.md); a nomenclatura dos códigos de erro, no [ADR-0013](../adr/0013-codigos-de-erro-da-api-em-ingles.md); schema/persistência em [persistencia.md](persistencia.md); ingestão em [ingestao.md](ingestao.md). Status em [estado.md](../estado.md).
+Dono do contrato de **contas Google, sessão no servidor, CSRF, perfis de login, ownership, API de projetos (F3a) e fila/worker/estágios/progresso/status/cancelamento/heartbeat/recuperação da análise (F3d/F3e-1)**. A decisão está no [ADR-0008](../adr/0008-contas-fila-e-limites.md); a nomenclatura dos códigos de erro, no [ADR-0013](../adr/0013-codigos-de-erro-da-api-em-ingles.md); schema/persistência em [persistencia.md](persistencia.md); ingestão em [ingestao.md](ingestao.md). Status em [estado.md](../estado.md).
 
 ## 1. Fronteira
 
 - **Contrato F3a:** login Google OIDC em produção/default; login simulado restrito a `local`/`test`; sessão no PostgreSQL via Spring Session JDBC; cookie `HttpOnly`/`SameSite=Lax`/`Secure` (fora de `local`/`test`); CSRF em cookie + header; `GET /api/auth/me`, `POST /api/auth/logout`; CRUD de projetos (limite 5/usuário); ownership em todos os endpoints `/api/runs/{runId}/**`.
 - **Contrato F3d:** fila no banco (`analysis_run`), worker único, estágios/progresso, execução de ingestão pendente, worker Java em subprocesso isolado e publicação atômica até `succeeded`/`failed`; `GET /api/runs/{runId}/status` permite ao dono acompanhar qualquer status.
-- **Explicitamente fora da F3d:** cancelamento, heartbeat, recuperação após crash, quotas de usuário/armazenamento/fila, retenção/limpeza periódica e kill switches (F3e); GitHub privado/token; UI, regras e IA. O estágio `applying_rules` é pass-through sem regras até F6.
+- **Contrato F3e-1:** `POST /api/runs/{runId}/cancel` (queued/running), heartbeat do worker, sinal de cancelamento e recuperação no startup de runs presos em `running` (`ANALYSIS_INTERRUPTED`/`cancelled`), com `V4` (`heartbeat_at`/`cancel_requested_at`/status `cancelled`).
+- **Explicitamente fora da F3e-1 (F3e-2):** quotas de usuário/armazenamento/fila, retenção/limpeza periódica de 24 h, kill switches e observabilidade ampliada; GitHub privado/token; UI, regras e IA. O estágio `applying_rules` é pass-through sem regras até F6.
 - **Sem RLS, papéis administrativos ou times:** o dono do projeto é o usuário da sessão; autorização acontece no serviço.
 
 ## 2. Perfis, OAuth e configuração
@@ -60,7 +61,7 @@ A fila é a própria tabela `analysis_run`; não há broker, Redis ou fila em me
 | Situação | `status` | `stage` | `progress` | Contrato |
 |---|---|---|---:|---|
 | Submissão | `queued` | `queued` | 0 | `POST /snapshots/zip`/`github` cria snapshot `pending` + run; nada executa até o claim. |
-| Claim | `running` | `ingesting` | 10 | Transação curta escolhe o próximo `queued` em ordem `(created_at, id)` com `FOR UPDATE SKIP LOCKED`, marca `running`, grava `started_at` (`COALESCE`), limpa `error_*`/`finished_at` e confirma antes do trabalho externo. |
+| Claim | `running` | `ingesting` | 10 | Transação curta escolhe o próximo `queued` em ordem `(created_at, id)` com `FOR UPDATE SKIP LOCKED`, marca `running`, grava `started_at` (`COALESCE`) e `heartbeat_at`, limpa `error_*`/`finished_at`/`cancel_requested_at` e confirma antes do trabalho externo. |
 | Ingestão | `running` | `ingesting` | 10 | Snapshot `pending`: chama `SnapshotIngestionService` (ZIP) ou `GitHubIngestionService` (GitHub) pelo `source_type`; snapshot `ready` é aceito sem reingestão; ausência/status inválido/fonte desconhecida → `INGESTION_FAILED`. |
 | Fatos | `running` | `parsing` | 30 | Executa o worker Java em subprocesso sobre o snapshot; saída `facts.json` em `tmp/worker/<runId>/`. |
 | Correlação | `running` | `correlating` | 55 | `AnalysisPipelineService.prepare` valida fatos, correlaciona, gera fluxos e grava o artefato de fatos. |
@@ -68,9 +69,10 @@ A fila é a própria tabela `analysis_run`; não há broker, Redis ou fila em me
 | Publicação | `running` | `publishing` | 90 | Publicação atômica do modelo/fluxos/cobertura/artefato e atualização do run. |
 | Sucesso | `succeeded` | `published` | 100 | `versions`/`summary` preenchidos, `error_*` nulos, `finished_at`; consultas F2 liberadas. |
 | Falha | `failed` | `failed` | mantido | `error_code`/`error_message` sanitizada, `finished_at`; sem modelo parcial; artefato recém-gravado é removido. |
+| Cancelada | `cancelled` | `cancelled` | mantido | `cancel_requested_at`/`finished_at`; `error_*` nulos; sem modelo; `progress` do estágio em que parou. |
 
-- **Worker único:** `RunQueueWorker.processNext()` é `synchronized`, reivindica e executa no máximo um run por chamada e retorna `true` se havia run; o scheduler `@Scheduled(fixedDelayString="${app.worker.poll-interval-ms:1000}")` chama `processNext()`. `FOR UPDATE SKIP LOCKED` também impede dois processos/instâncias de reivindicarem o mesmo run.
-- **Atualização de estágio:** `RunStateService.updateStage` só altera linhas com `status='running'`; run já finalizado ignora atualizações tardias. O claim é confirmado antes da ingestão/worker; não há transação aberta durante subprocesso ou rede.
+- **Worker único:** `RunQueueWorker.processNext()` é `synchronized`, reivindica e executa no máximo um run por chamada e retorna `true` se havia run; o scheduler `@Scheduled(fixedDelayString="${app.worker.poll-interval-ms:1000}")` chama `processNext()` somente depois de `RunRecoveryService` pronto. `FOR UPDATE SKIP LOCKED` também impede dois processos/instâncias de reivindicarem o mesmo run.
+- **Atualização de estágio:** `RunStateService.updateStage` só altera linhas com `status='running'` e também atualiza `heartbeat_at`; run já finalizado ignora atualizações tardias. O claim é confirmado antes da ingestão/worker; não há transação aberta durante subprocesso ou rede.
 - **Testes:** com `app.worker.enabled=false` o scheduler não é registrado; os testes chamam `processNext()` manualmente para execução determinística.
 
 ### 6.2 Configuração `app.worker`
@@ -82,18 +84,39 @@ A fila é a própria tabela `analysis_run`; não há broker, Redis ou fila em me
 | `timeout` | `5m` | Tempo máximo do subprocesso; deve ser positivo (inválido falha na criação do bean). |
 | `max-heap` | `768m` | Valor passado em `-Xmx`; formato `^[1-9][0-9]{0,4}[mMgG]$` (inválido falha na criação do bean). |
 | `poll-interval-ms` | `1000` | Intervalo do scheduler entre chamadas a `processNext()`. |
+| `heartbeat-interval-ms` | `5000` | Intervalo máximo entre heartbeats (`heartbeat_at`) durante o subprocesso; deve ser positivo (inválido falha na criação do bean). |
 
 ### 6.3 Subprocesso do worker Java e falhas
 
 - **Comando fixo, sem shell:** `<java do JVM atual> -Xmx<max-heap> -jar <java-jar> --root <app.storage.root>/snapshots/<snapshotId> --output <app.storage.root>/tmp/worker/<runId>/facts.json`.
 - **Ambiente e streams:** diretório de trabalho `tmp/worker/<runId>`; `ProcessBuilder.environment()` é limpo e recebe apenas `LANG=C.UTF-8` e `LC_ALL=C.UTF-8` (sem banco, OAuth, GitHub, LLM ou qualquer segredo); `stdin` é fechado; `stdout`/`stderr` são descartados (`DISCARD`), sem log de conteúdo/fonte.
-- **Limites e cleanup:** timeout expirado chama `destroyForcibly` e gera `WORKER_TIMEOUT`; saída deve ser arquivo regular (sem seguir symlink), com conteúdo UTF-8 ≤ 64 MiB (`ARTIFACT_TOO_LARGE` acima; ausência/erro/tipo inválido → `WORKER_FAILED`); jar/snapshot ausente, exit ≠ 0 ou falha de execução/leitura → `WORKER_FAILED`; `tmp/worker/<runId>` é removido em sucesso e falha.
+- **Limites e cleanup:** timeout expirado chama `destroyForcibly` e gera `WORKER_TIMEOUT`; a espera é em fatias de ~250 ms com `heartbeat` periódico e checagem de cancelamento (`RunMonitor`); cancelamento também chama `destroyForcibly`, lança `RunCancelledException` (não vira `error_code`) e remove `tmp/worker/<runId>`; saída deve ser arquivo regular (sem seguir symlink), com conteúdo UTF-8 ≤ 64 MiB (`ARTIFACT_TOO_LARGE` acima; ausência/erro/tipo inválido → `WORKER_FAILED`); jar/snapshot ausente, exit ≠ 0 ou falha de execução/leitura → `WORKER_FAILED`; `tmp/worker/<runId>` é removido em sucesso, falha e cancelamento.
 - **Pipeline reutilizado:** `AnalysisPipelineService.prepare` faz validação/correlação/fluxos/gravação do artefato; `publishPrepared` chama `ModelPublicationService.publish` e remove o artefato se a publicação falhar; `AnalysisPipelineService.run` permanece compatível com o fluxo F2. Em erro de publicação o `ModelPublicationService` marca o run `failed` com `PUBLICATION_FAILED` sem duplicar marcação; exceções inesperadas removem o artefato preparado e gravam `PIPELINE_FAILED`.
-- **Códigos de falha do run:** catálogo em [persistencia.md §6](persistencia.md#6-publicação-atômica-rollback-e-versões) (inclui `WORKER_FAILED`, `WORKER_TIMEOUT`, `ARTIFACT_TOO_LARGE`, `FACTS_INVALID`, `CORRELATION_INVALID_REFERENCE`, `ARTIFACT_*`, `PUBLICATION_FAILED`, `PIPELINE_FAILED`, `INGESTION_FAILED`); falhas específicas de ZIP/GitHub preservam o código estável de [ingestao.md §5](ingestao.md#5-catálogo-de-erros-de-ingestão-adr-0013). `error_message` é sanitizada (≤300 caracteres, sem controles) e nunca contém stacktrace, SQL, fonte, caminho absoluto ou segredo.
+- **Códigos de falha do run:** catálogo em [persistencia.md §6](persistencia.md#6-publicação-atômica-rollback-e-versões) (inclui `WORKER_FAILED`, `WORKER_TIMEOUT`, `ARTIFACT_TOO_LARGE`, `FACTS_INVALID`, `CORRELATION_INVALID_REFERENCE`, `ARTIFACT_*`, `PUBLICATION_FAILED`, `PIPELINE_FAILED`, `INGESTION_FAILED`, `ANALYSIS_INTERRUPTED`); falhas específicas de ZIP/GitHub preservam o código estável de [ingestao.md §5](ingestao.md#5-catálogo-de-erros-de-ingestão-adr-0013). `error_message` é sanitizada (≤300 caracteres, sem controles) e nunca contém stacktrace, SQL, fonte, caminho absoluto ou segredo.
 
-### 6.4 Status da análise
+### 6.4 Cancelamento (F3e-1)
 
-`GET /api/runs/{runId}/status` expõe ao **dono** o status de execução em qualquer estado (`queued`, `running`, `succeeded`, `failed`), com estágio, progresso, erro estruturado e timestamps; o contrato de rota, DTO e precedência de erros está em [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d). As demais rotas `/api/runs/{runId}/**` continuam exigindo `succeeded` (`409 RUN_NOT_SUCCEEDED` para o dono de run não publicado).
+`POST /api/runs/{runId}/cancel` exige sessão, CSRF (`X-XSRF-TOKEN`, como todo método mutante) e ownership (`runId` ausente/de terceiro → 404 `RUN_NOT_FOUND` antes do status; UUID inválido → 400 `INVALID_PARAMETER`; anônimo → 401 `UNAUTHENTICATED`; sem CSRF → 403 `CSRF_INVALID`).
+
+| Estado inicial | Resposta | Efeito |
+|---|---|---|
+| `queued` | **200** `RunStatusView` | Grava `status=cancelled`, `stage=cancelled`, `cancel_requested_at`/`finished_at`, `progress=0`, `error_*` nulos; o claim FIFO não pega mais o run. |
+| `running` | **202** `RunStatusView` | Grava `cancel_requested_at`; o worker checa o sinal antes/depois da ingestão, durante o subprocesso, antes da correlação/publicação e na transação de publicação (lock da linha); o subprocesso é morto, artefatos preparados são descartados e o run termina `cancelled/cancelled` mantendo o `progress`, `error_*` nulos e `finished_at`. |
+| `cancelled` | **200** `RunStatusView` | Idempotente. |
+| `succeeded`/`failed` | **409** `RUN_NOT_CANCELLABLE` | Estado terminal não é alterado. |
+
+O DTO de `GET /api/runs/{runId}/status` permanece o mesmo (`runId,status,stage,progress,error,createdAt,startedAt,finishedAt,updatedAt`); o status `cancelled` é adicionado aos valores possíveis e as rotas F2 continuam retornando 409 `RUN_NOT_SUCCEEDED` para cancelados. O cancelamento não apaga snapshot/arquivos na hora: runs `failed`/`cancelled` e seus snapshots/volume são removidos pela retenção de 24 h da F3e-2 ([persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d)).
+
+### 6.5 Heartbeat e recuperação após crash (F3e-1)
+
+- **Heartbeat:** `analysis_run.heartbeat_at` é gravado no claim, em cada `updateStage` e periodicamente pelo worker durante o subprocesso (`heartbeat-interval-ms`); é interno (não aparece no DTO de status) e serve de evidência de atividade.
+- **Sinal de parada:** `RunStateService.shouldStop` é verdadeiro se `cancel_requested_at` está preenchido, se o status deixou de ser `running` ou se o run não existe mais; o `RunExecutionService` verifica o sinal entre estágios e o `WorkerProcessRunner` a cada fatia de espera.
+- **Recuperação no startup:** `RunRecoveryService` (`ApplicationRunner`, antes de o scheduler processar a fila) trava e resolve todo run ainda em `running`: sem pedido de cancelamento → `status=failed`, `stage=failed`, `error_code=ANALYSIS_INTERRUPTED`, mensagem sanitizada e `finished_at`; com `cancel_requested_at` → `cancelled/cancelled`, `error_*` nulos. Remove `runs/<runId>` e `tmp/worker/<runId>` parciais; se o snapshot ainda estava `pending`, marca `snapshot.status=failed` e remove staging/extração/snapshot parcial. Snapshot `ready` é preservado até a retenção da F3e-2; runs `succeeded`/`failed`/`cancelled` não são alterados.
+- **Publicação × cancelamento:** `ModelPublicationService.publish` adquire lock da linha (`FOR UPDATE`); se houver `cancel_requested_at`, a transação de publicação faz rollback, marca o run `cancelled` em transação separada e retorna `RUN_CANCELLED` (o artefato recém-gravado é removido por `publishPrepared`). `markFailed`/`markRunning` não sobrescrevem runs terminais (`succeeded`/`cancelled`).
+
+### 6.6 Status da análise
+
+`GET /api/runs/{runId}/status` expõe ao **dono** o status de execução em qualquer estado (`queued`, `running`, `succeeded`, `failed`, `cancelled`), com estágio, progresso, erro estruturado e timestamps; o contrato de rota, DTO e precedência de erros está em [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d). As demais rotas `/api/runs/{runId}/**` continuam exigindo `succeeded` (`409 RUN_NOT_SUCCEEDED` para o dono de run não publicado).
 
 ## 7. Ownership e isolamento
 
@@ -114,17 +137,17 @@ Envelope `{"error":{"code":"...","message":"..."}}`; mensagens em pt-BR, código
 | 400 | `INVALID_PARAMETER` | UUID/JSON/nome/limites/parâmetros obrigatórios inválidos. |
 | 404 | `PROJECT_NOT_FOUND` | Projeto ausente ou de terceiro. |
 | 409 | `PROJECT_LIMIT_REACHED` | Sexto projeto do mesmo usuário. |
-| 404/409 | `RUN_NOT_FOUND` / `RUN_NOT_SUCCEEDED` | Contrato de consulta/ownership da F2 documentado em [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d); `/status` é 200 para o dono em qualquer status. |
+| 404/409 | `RUN_NOT_FOUND` / `RUN_NOT_SUCCEEDED` / `RUN_NOT_CANCELLABLE` | Contrato de consulta/ownership da F2 documentado em [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d); `/status` é 200 para o dono em qualquer status; `POST /cancel` retorna `RUN_NOT_FOUND` (404), `RUN_NOT_CANCELLABLE` (409 em succeeded/failed) e 200/202 nos demais (§6.4). |
 | 500 | `INTERNAL_ERROR` | Exceção não tratada; log só com classe/requestId, sem detalhes para o cliente. |
 
-Erros de execução do worker/ingestão não são respostas HTTP de submissão: ficam em `analysis_run.error_code/error_message` e são observáveis via `GET /api/runs/{runId}/status` (Tabela §6.3 e §6.4).
+Erros de execução do worker/ingestão não são respostas HTTP de submissão: ficam em `analysis_run.error_code/error_message` e são observáveis via `GET /api/runs/{runId}/status` (Tabela §6.3 e §6.6).
 
 ## 9. Schema e testes críticos
 
-- **Migração:** a F3d não cria schema/migração; usa colunas já existentes de `analysis_run` (`status`/`stage`/`progress`/`error_*`/timestamps). `model v0`/`facts v0` não mudam.
+- **Migração `V4__run_lifecycle.sql` (F3e-1):** adiciona `cancelled` ao CHECK de `analysis_run.status`, cria `heartbeat_at` e `cancel_requested_at` (nullable) e o índice `(status, finished_at)` para retenção; `AnalysisRun` mapeia os campos e `AnalysisRunRepository.findByIdForUpdate` usa lock pessimista na publicação. `model v0`/`facts v0` não mudam; sem migração para quotas/limpeza até F3e-2.
 - **`PlatformIntegrationTest`:** login local cria/atualiza `app_user` e sessão JDBC (atributos persistidos), cookie/CSRF, logout invalida sessão; projetos validam nome/limite 5, isolamento entre dois usuários, exclusão cascata + diretórios; anônimo 401 e terceiro 404 em todos os endpoints de run, dono vê 409 nas rotas F2 e 200 em `/status` para run `queued`.
 - **`ProductionSecurityProfileTest`:** perfil `prod` sem beans de login local, cookie `Secure`/`HttpOnly`/`SameSite=Lax`, redirect Google configurado e `/api/auth/me` anônimo 401.
 - **`GoogleOAuth2UserServiceTest`:** mapeamento `sub/email/name` para conta/principal e rejeição de userinfo sem `sub`.
-- **Fila/worker (F3d):** `RunStateServiceIntegrationTest` cobre claim FIFO/atômico, `SKIP LOCKED` com transação concorrente e `updateStage` só em `running`; `RunQueueIntegrationTest` cobre ZIP/GitHub via API → worker Java real → `succeeded`/modelo/artefato, falhas de ingestão/worker → `failed` sem modelo, limpeza de `tmp/worker` e `/status` owner-only (401/404/400); `WorkerProcessRunnerTest` cobre jar real em fixture, argumentos fixos, ambiente sanitizado, stdin fechado, timeout, jar/ambiente ausentes, exit ≠ 0, saída >64 MiB e cleanup; `RunExecutionServiceTest`/`RunQueueWorkerTest` cobrem estágios, ramos de falha, retorno `processNext()` e scheduler.
+- **Fila/worker (F3d/F3e-1):** `RunStateServiceIntegrationTest` cobre claim FIFO/atômico, `SKIP LOCKED` com transação concorrente, `updateStage` só em `running`, heartbeat e `shouldStop`; `RunQueueIntegrationTest` cobre ZIP/GitHub via API → worker Java real → `succeeded`/modelo/artefato, falhas de ingestão/worker → `failed` sem modelo, limpeza de `tmp/worker` e `/status` owner-only (401/404/400); `WorkerProcessRunnerTest` cobre jar real em fixture, argumentos fixos, ambiente sanitizado, stdin fechado, timeout, cancelamento real/heartbeat, jar/ambiente ausentes, exit ≠ 0, saída >64 MiB e cleanup; `RunExecutionServiceTest`/`RunQueueWorkerTest` cobrem estágios, ramos de falha/cancelamento, retorno `processNext()` e scheduler aguardando recovery; `RunLifecycleIntegrationTest` cobre `POST /cancel` (queued/running real/idempotente/terminal/ownership/CSRF), morte do subprocesso e recuperação de `running` com cleanup de parciais; `PersistenceIntegrationTest` cobre publicação abortada por cancelamento (`RUN_CANCELLED`/`cancelled`) e `markFailed` protegido.
 - **`ApiIntegrationTest`:** contrato F2 continua verde autenticado como dono; `ApiExceptionHandlerTest` cobre envelope 400/409/500.
 - **JaCoCo:** bundle ≥70%, `com.mirante.api` ≥60%, `com.mirante.platform` ≥60%, `com.mirante.ingestion` ≥60% e `com.mirante.queue` ≥60% no `verify`.

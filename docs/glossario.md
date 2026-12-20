@@ -21,6 +21,7 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Worker | `Worker` (subprocesso do jar do worker) | Processo isolado que lê o snapshot e emite `facts.json`, sem rede nem segredos do servidor | "executor" |
 | Estágio | `stage` | Fase da análise (`ingesting`, `parsing`, `correlating`, `applying_rules`, `publishing`) | "etapa" (reservado a passo de fluxo) |
 | Progresso | `progress` | Percentual 0..100 do estágio da análise | "porcentagem" |
+| Cancelamento | `cancelled` (`status`) | Encerramento da análise solicitado pelo dono: imediato em `queued` e sinalizado em `running` até o worker matar o subprocesso | "abortar", "kill" |
 | Modelo arquitetural | `ArchitectureModel` | Conjunto canônico de nós, relações e fluxos de uma análise, com versão de schema | "grafo" genérico |
 | Módulo | `Module` (`node.kind`) | Agrupamento estrutural de nível superior derivado da estrutura do projeto | "pacote" como sinônimo de módulo |
 | Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |

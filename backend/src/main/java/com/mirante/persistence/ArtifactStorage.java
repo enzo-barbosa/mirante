@@ -109,6 +109,12 @@ public class ArtifactStorage {
     }
   }
 
+  /** Remove runs/<id> de um projeto excluído ou de um run interrompido, sem seguir symlinks. */
+  public void deleteRunDirectory(UUID runId) {
+    if (runId == null) throw new StorageException("ARTIFACT_INVALID", "runId ausente");
+    deleteTree(root().resolve("runs").resolve(runId.toString()));
+  }
+
   /** Remove snapshots/<id> e runs/<id> de um projeto excluído, sem seguir symlinks. */
   public void deleteDataDirectories(Collection<UUID> snapshotIds, Collection<UUID> runIds) {
     for (UUID snapshotId : snapshotIds) {
@@ -116,7 +122,7 @@ public class ArtifactStorage {
       deleteIngestionStaging(snapshotId);
     }
     for (UUID runId : runIds) {
-      deleteTree(root().resolve("runs").resolve(runId.toString()));
+      deleteRunDirectory(runId);
       deleteTree(workerTempDirectory(runId));
     }
   }

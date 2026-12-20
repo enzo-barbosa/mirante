@@ -266,6 +266,12 @@ class WorkerProcessRunnerTest {
       assertThatThrownBy(() -> new WorkerProcessRunner(properties, storage))
           .isInstanceOf(IllegalArgumentException.class);
     }
+    for (long invalidHeartbeat : new long[] {0, -1}) {
+      WorkerProperties properties = properties(WORKER_JAR);
+      properties.setHeartbeatIntervalMs(invalidHeartbeat);
+      assertThatThrownBy(() -> new WorkerProcessRunner(properties, storage))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
   }
 
   @Test
@@ -299,6 +305,40 @@ class WorkerProcessRunnerTest {
         new WorkerProcessRunner(properties(fakeJar("fake.StdinMain")), storage);
 
     assertThat(runner.run(runId, snapshotId)).isEqualTo("{\"stdin\":true}");
+    assertThat(storage.workerTempDirectory(runId)).doesNotExist();
+  }
+
+  @Test
+  void cancellationKillsProcessRecordsHeartbeatsAndCleansTemp(@TempDir Path tempDir)
+      throws Exception {
+    ArtifactStorage storage = storage(tempDir.resolve("store"));
+    UUID snapshotId = UUID.randomUUID();
+    UUID runId = UUID.randomUUID();
+    Files.createDirectories(storage.snapshotDirectory(snapshotId));
+    WorkerProperties properties = properties(fakeJar("fake.HangMain"));
+    properties.setHeartbeatIntervalMs(50);
+    WorkerProcessRunner runner = new WorkerProcessRunner(properties, storage);
+    java.util.concurrent.atomic.AtomicInteger heartbeats =
+        new java.util.concurrent.atomic.AtomicInteger();
+    WorkerProcessRunner.RunMonitor monitor =
+        new WorkerProcessRunner.RunMonitor() {
+          @Override
+          public void heartbeat() {
+            heartbeats.incrementAndGet();
+          }
+
+          @Override
+          public boolean isCancellationRequested() {
+            return heartbeats.get() >= 2;
+          }
+        };
+
+    long start = System.nanoTime();
+    assertThatThrownBy(() -> runner.run(runId, snapshotId, monitor))
+        .isInstanceOf(RunCancelledException.class);
+    long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
+    assertThat(heartbeats.get()).isGreaterThanOrEqualTo(2);
+    assertThat(elapsedMillis).isLessThan(5_000);
     assertThat(storage.workerTempDirectory(runId)).doesNotExist();
   }
 

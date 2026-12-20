@@ -273,6 +273,45 @@ class PersistenceIntegrationTest {
   }
 
   @Test
+  void publicationAbortsAndMarksCancelledWhenCancelWasRequested() throws Exception {
+    Seed seed = seed();
+    String factsJson = factsJson();
+    FactsArtifact facts = objectMapper.readValue(factsJson, FactsArtifact.class);
+    ModelArtifact model = correlationService.correlate(facts);
+    ArtifactStorage.StoredArtifact stored =
+        storage.storeFacts(
+            seed.runId(), facts.workerId(), facts.workerVersion(), facts.factsVersion(), factsJson);
+    AnalysisRun running = runs.findById(seed.runId()).orElseThrow();
+    running.status = "running";
+    running.stage = "publishing";
+    running.cancelRequestedAt = Instant.now();
+    running.heartbeatAt = Instant.now();
+    runs.save(running);
+    Map<String, Object> versions = new TreeMap<>();
+    versions.put("modelVersion", "v0");
+
+    String error = publicationService.publish(seed.runId(), model, stored, versions);
+
+    assertThat(error).isEqualTo("RUN_CANCELLED");
+    AnalysisRun cancelled = runs.findById(seed.runId()).orElseThrow();
+    assertThat(cancelled.status).isEqualTo("cancelled");
+    assertThat(cancelled.stage).isEqualTo("cancelled");
+    assertThat(cancelled.errorCode).isNull();
+    assertThat(cancelled.errorMessage).isNull();
+    assertThat(cancelled.finishedAt).isNotNull();
+    assertThat(cancelled.cancelRequestedAt).isNotNull();
+    assertNoModelRows(seed.runId());
+    assertNoArtifactRows(seed.runId());
+    assertThat(coverages.findById(seed.runId())).isEmpty();
+
+    publicationService.markFailed(seed.runId(), "PIPELINE_FAILED", "não deve sobrescrever");
+    AnalysisRun stillCancelled = runs.findById(seed.runId()).orElseThrow();
+    assertThat(stillCancelled.status).isEqualTo("cancelled");
+    assertThat(stillCancelled.errorCode).isNull();
+    storage.deleteArtifact(stored.relPath());
+  }
+
+  @Test
   void deletingProjectCascadesSnapshotsRunsArtifactsAndModelRows() throws Exception {
     Seed seed = seed();
     assertThat(pipeline.run(seed.runId(), factsJson()).success()).isTrue();
