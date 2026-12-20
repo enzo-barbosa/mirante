@@ -1,0 +1,9 @@
+CREATE TABLE account (
+  id BIGINT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE audit_entry (
+  id BIGINT PRIMARY KEY,
+  detail VARCHAR(255)
+);

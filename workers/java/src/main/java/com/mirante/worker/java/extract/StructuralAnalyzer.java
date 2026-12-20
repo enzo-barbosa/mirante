@@ -6,6 +6,10 @@ import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.Problem;
 import com.github.javaparser.Range;
 import com.github.javaparser.TokenRange;
+import com.github.javaparser.symbolsolver.JavaSymbolSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.JavaParserTypeSolver;
+import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.AnnotationMemberDeclaration;
@@ -20,6 +24,8 @@ import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
+import com.github.javaparser.ast.type.Type;
+import com.mirante.worker.java.facts.CoverageTracker;
 import com.mirante.worker.java.facts.DiagnosticFact;
 import com.mirante.worker.java.facts.EdgeFact;
 import com.mirante.worker.java.facts.Evidence;
@@ -64,7 +70,9 @@ public final class StructuralAnalyzer {
       Path root,
       String moduleKey,
       List<MigrationTableReader.TableRef> tables,
-      FactCollector collector) {
+      FactCollector collector,
+      Map<String, ConfigAllowlistReader.ConfigValue> config,
+      CoverageTracker tracker) {
     Path sourceRoot = root.resolve("src/main/java");
     if (Files.isSymbolicLink(sourceRoot)) {
       collector.addDiagnostic(
@@ -117,8 +125,18 @@ public final class StructuralAnalyzer {
     }
 
     List<TypeIndex.TypeInfo> types = new ArrayList<>();
-    ParserConfiguration configuration =
+    ParserConfiguration typeSolverConfig =
         new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
+    CombinedTypeSolver typeSolver =
+        new CombinedTypeSolver(
+            e -> false,
+            new ReflectionTypeSolver(ReflectionTypeSolver.JRE_ONLY),
+            new JavaParserTypeSolver(sourceRoot, typeSolverConfig));
+    JavaSymbolSolver symbolSolver = new JavaSymbolSolver(typeSolver);
+    ParserConfiguration configuration =
+        new ParserConfiguration()
+            .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
+            .setSymbolResolver(symbolSolver);
     for (Path entry : entries) {
       String relative = Span.normalizeRelative(root, entry);
       if (Files.isSymbolicLink(entry)) {
@@ -139,6 +157,7 @@ public final class StructuralAnalyzer {
           || !entry.getFileName().toString().endsWith(".java")) {
         continue;
       }
+      tracker.increment(CoverageTracker.JAVA_FILES);
       String source;
       try {
         long size = Files.size(entry);
@@ -181,6 +200,8 @@ public final class StructuralAnalyzer {
         continue;
       }
       CompilationUnit cu = parsed.getResult().get();
+      symbolSolver.inject(cu);
+      tracker.increment(CoverageTracker.JAVA_PARSED);
       String packageName =
           cu.getPackageDeclaration()
               .map(p -> p.getNameAsString())
@@ -192,12 +213,14 @@ public final class StructuralAnalyzer {
 
     types.sort(Comparator.comparing(TypeIndex.TypeInfo::fqn));
     TypeIndex index = new TypeIndex(types);
+    ProjectModel model = new ProjectModel(index);
     Set<String> tableKeys = new TreeSet<>();
     for (MigrationTableReader.TableRef table : tables) tableKeys.add(table.key());
 
     for (TypeIndex.TypeInfo type : index.all()) {
-      analyzeType(type, index, tableKeys, collector);
+      analyzeType(type, index, tableKeys, collector, model);
     }
+    CallResolutionAnalyzer.run(model, config, collector, tracker);
   }
 
   private static DiagnosticFact parseDiagnostic(String relative, List<Problem> problems) {
@@ -255,7 +278,8 @@ public final class StructuralAnalyzer {
       TypeIndex.TypeInfo type,
       TypeIndex index,
       Set<String> tableKeys,
-      FactCollector collector) {
+      FactCollector collector,
+      ProjectModel model) {
     TypeDeclaration<?> declaration = type.declaration();
     List<String> annotations = annotationNames(declaration.getAnnotations());
     Set<String> annotationSet = new HashSet<>(annotations);
@@ -268,6 +292,7 @@ public final class StructuralAnalyzer {
     String stereotype = stereotype(annotationSet, methodAnnotations);
     String symbolKind = symbolKind(declaration);
     String typeKey = KeyFactory.typeKey(type.fqn());
+    model.registerTypeMeta(type.fqn(), annotationSet, symbolKind, stereotype);
 
     Map<String, Object> metadata = new TreeMap<>();
     metadata.put("symbolKind", symbolKind);
@@ -292,25 +317,30 @@ public final class StructuralAnalyzer {
         declaration instanceof ClassOrInterfaceDeclaration cid && cid.isInterface();
     for (BodyDeclaration<?> member : declaration.getMembers()) {
       if (member instanceof MethodDeclaration method) {
-        String functionKey =
+        List<String> annotationsOfMember = annotationNames(method.getAnnotations());
+        ProjectModel.FunctionEntry function =
             emitFunction(
                 type,
                 typeKey,
                 method.getNameAsString(),
-                paramTypes(method.getParameters()),
+                method.getParameters(),
                 visibility(method.isPrivate(), method.isProtected(), method.isPublic(), interfaceType),
                 method.isStatic(),
                 false,
-                annotationNames(method.getAnnotations()),
+                isAsync(annotationsOfMember, Optional.of(method.getType())),
+                annotationsOfMember,
                 SourceEvidence.at(type.relativePath(), method),
+                method,
+                model,
                 collector);
-        methodKeys.put(method, functionKey);
+        methodKeys.put(method, function.key());
       } else if (member instanceof ConstructorDeclaration constructor) {
+        List<String> annotationsOfMember = annotationNames(constructor.getAnnotations());
         emitFunction(
             type,
             typeKey,
             constructor.getNameAsString(),
-            paramTypes(constructor.getParameters()),
+            constructor.getParameters(),
             visibility(
                 constructor.isPrivate(),
                 constructor.isProtected(),
@@ -318,16 +348,20 @@ public final class StructuralAnalyzer {
                 false),
             false,
             true,
-            annotationNames(constructor.getAnnotations()),
+            isAsync(annotationsOfMember, Optional.empty()),
+            annotationsOfMember,
             SourceEvidence.at(type.relativePath(), constructor),
+            constructor,
+            model,
             collector);
       } else if (member instanceof CompactConstructorDeclaration compact
           && declaration instanceof RecordDeclaration record) {
+        List<String> annotationsOfMember = annotationNames(compact.getAnnotations());
         emitFunction(
             type,
             typeKey,
             type.simpleName(),
-            paramTypes(record.getParameters()),
+            record.getParameters(),
             visibility(
                 declaration.isPrivate(),
                 declaration.isProtected(),
@@ -335,20 +369,27 @@ public final class StructuralAnalyzer {
                 false),
             false,
             true,
-            annotationNames(compact.getAnnotations()),
+            false,
+            annotationsOfMember,
             SourceEvidence.at(type.relativePath(), compact),
+            compact,
+            model,
             collector);
       } else if (member instanceof AnnotationMemberDeclaration annotationMember) {
+        List<String> annotationsOfMember = annotationNames(annotationMember.getAnnotations());
         emitFunction(
             type,
             typeKey,
             annotationMember.getNameAsString(),
-            "",
+            List.of(),
             "public",
             false,
             false,
-            annotationNames(annotationMember.getAnnotations()),
+            false,
+            annotationsOfMember,
             SourceEvidence.at(type.relativePath(), annotationMember),
+            annotationMember,
+            model,
             collector);
       }
     }
@@ -356,24 +397,48 @@ public final class StructuralAnalyzer {
     emitHierarchy(type, index, collector);
     InjectionExtractor.extract(type, index, collector);
     if (annotationSet.contains("Entity")) {
-      EntityMappingExtractor.extract(type, tableKeys, collector);
+      EntityMappingExtractor.extract(type, tableKeys, collector)
+          .ifPresent(tableKey -> model.registerEntityTable(type.fqn(), tableKey));
     }
     EndpointExtractor.extract(type, methodKeys, collector);
   }
 
-  private static String emitFunction(
+  private static ProjectModel.FunctionEntry emitFunction(
       TypeIndex.TypeInfo type,
       String typeKey,
       String name,
-      String paramTypes,
+      List<Parameter> parameters,
       String visibility,
       boolean isStatic,
       boolean isConstructor,
+      boolean async,
       List<String> annotations,
       Evidence evidence,
+      com.github.javaparser.ast.Node astNode,
+      ProjectModel model,
       FactCollector collector) {
+    List<String> parameterTypes = parameterTypes(parameters);
+    String paramTypes = String.join(", ", parameterTypes);
+    boolean varArgs = parameters.stream().anyMatch(Parameter::isVarArgs);
     String signature = name + "(" + paramTypes + ")";
     String key = KeyFactory.functionKey(type.fqn(), name, paramTypes);
+    ProjectModel.FunctionEntry entry =
+        new ProjectModel.FunctionEntry(
+            key,
+            type.fqn(),
+            name,
+            signature,
+            paramTypes,
+            parameterTypes,
+            parameters.size(),
+            varArgs,
+            isConstructor,
+            isStatic,
+            async,
+            false,
+            null,
+            null,
+            Set.copyOf(annotations));
     Map<String, Object> metadata = new TreeMap<>();
     metadata.put("ownerKey", typeKey);
     metadata.put("signature", signature);
@@ -394,17 +459,29 @@ public final class StructuralAnalyzer {
             null,
             metadata,
             List.of(evidence)));
-    return key;
+    model.registerFunction(entry, astNode);
+    return entry;
   }
 
-  private static String paramTypes(List<Parameter> parameters) {
+  private static List<String> parameterTypes(List<Parameter> parameters) {
     List<String> types = new ArrayList<>(parameters.size());
     for (Parameter parameter : parameters) {
       String text = parameter.getType().asString();
       if (parameter.isVarArgs()) text = text + "...";
       types.add(text);
     }
-    return String.join(", ", types);
+    return types;
+  }
+
+  private static boolean isAsync(List<String> annotations, Optional<Type> returnType) {
+    if (annotations.contains("Async")) return true;
+    if (returnType.isPresent()) {
+      String simple = JavaAstSupport.simpleTypeName(returnType.get());
+      return simple.equals("CompletableFuture")
+          || simple.equals("CompletionStage")
+          || simple.equals("Future");
+    }
+    return false;
   }
 
   private static String visibility(

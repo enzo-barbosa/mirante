@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Cria (ou reusa por chave) o nó {@code unresolved} para alvos de tipo não resolvidos. */
+/** Cria (ou reusa por chave) o nó {@code unresolved} para alvos não resolvidos. */
 final class UnresolvedSupport {
 
   private UnresolvedSupport() {}
@@ -17,16 +17,38 @@ final class UnresolvedSupport {
       TypeIndex.Unresolved unresolved,
       Evidence evidence,
       FactCollector collector) {
+    ensure(
+        owner,
+        unresolved.key(),
+        unresolved.name(),
+        unresolved.qualifiedName(),
+        unresolved.reason(),
+        unresolved.hint(),
+        "type",
+        evidence,
+        collector);
+  }
+
+  static void ensure(
+      TypeIndex.TypeInfo owner,
+      String key,
+      String name,
+      String qualifiedName,
+      String reason,
+      String hint,
+      String expectedKind,
+      Evidence evidence,
+      FactCollector collector) {
     Map<String, Object> metadata = new TreeMap<>();
-    metadata.put("reason", unresolved.reason());
-    metadata.put("hint", unresolved.hint());
-    metadata.put("expectedKind", "type");
+    metadata.put("reason", reason);
+    metadata.put("hint", hint);
+    metadata.put("expectedKind", expectedKind);
     collector.addNode(
         new NodeFact(
-            unresolved.key(),
+            key,
             "unresolved",
-            unresolved.name(),
-            unresolved.qualifiedName(),
+            name,
+            qualifiedName,
             "java",
             owner.moduleKey(),
             null,
