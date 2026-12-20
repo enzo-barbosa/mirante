@@ -21,6 +21,7 @@
     <java.version>21</java.version>
     <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
     <jacoco.version>0.8.16</jacoco.version>
+    <commons-compress.version>1.28.0</commons-compress.version>
   </properties>
 
   <dependencies>
@@ -68,6 +69,11 @@
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-compress</artifactId>
+      <version>${commons-compress.version}</version>
     </dependency>
     <dependency>
       <groupId>net.logstash.logback</groupId>
@@ -147,6 +153,19 @@
                   <element>PACKAGE</element>
                   <includes>
                     <include>com.mirante.platform</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.60</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+                <rule>
+                  <element>PACKAGE</element>
+                  <includes>
+                    <include>com.mirante.ingestion</include>
                   </includes>
                   <limits>
                     <limit>

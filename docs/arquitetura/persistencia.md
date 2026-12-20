@@ -2,7 +2,7 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-20
-revisar_quando: mudar schema/migração (inclui contas/sessão V2), armazenamento, publicação, rollback, versões do run, contrato HTTP/limites/erros da API de consulta ou a divisão JPA/JdbcClient
+revisar_quando: mudar schema/migração (inclui contas/sessão V2), armazenamento, staging de ingestão, publicação, rollback, versões do run, contrato HTTP/limites/erros da API de consulta ou a divisão JPA/JdbcClient
 ---
 
 # Arquitetura — Persistência, publicação e API de consulta
@@ -18,8 +18,8 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Banco:** `spring.datasource.url/username/password` via `SPRING_DATASOURCE_*` (default local `jdbc:postgresql://localhost:5435/mirante`, `mirante`/`mirante`, coerente com o Compose de desenvolvimento); `spring.jpa.open-in-view=false`; `spring.jpa.hibernate.ddl-auto=validate`; Flyway habilitado; `spring.session.jdbc.initialize-schema=never` (session tables da V2 pertencem ao Flyway).
 - **Volume:** `app.storage.root` via `APP_STORAGE_ROOT` (default `./data`, ignorado pelo git). Testes usam `@TempDir`/diretório temporário.
 - **Sessão/segurança:** cookie `SESSION` (`HttpOnly`, `SameSite=Lax`, `Secure` fora de `local`/`test`) e CSRF em cookie/header definidos em [plataforma.md](plataforma.md); profiles e credenciais Google via ambiente (nunca em `application*.yml` versionado).
-- **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), Spring Security/OAuth2 Client e Spring Session JDBC (ADR-0008); JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
-- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2), ≥60% em `com.mirante.api` (F2d) e ≥60% em `com.mirante.platform` (F3a), no gate e CI.
+- **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), Spring Security/OAuth2 Client e Spring Session JDBC (ADR-0008); Apache Commons Compress 1.28.0 para extração manual de arquivos (ADR-0009); JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
+- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2), ≥60% em `com.mirante.api` (F2d), ≥60% em `com.mirante.platform` (F3a) e ≥60% em `com.mirante.ingestion` (F3b), no gate e CI.
 
 ## 3. Esquema (migração `V1__baseline.sql`)
 
@@ -30,8 +30,8 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Modelo:** `evidence(id identity, run_id, evidence_key, path, start/end line/col, source_type, producer_type, producer_id, producer_version, note, UNIQUE(run_id,evidence_key))`; `node(id identity, run_id, node_key, kind, name, qualified_name, language, module_key, parent_id→node, layer, derivation, confidence, metadata jsonb, search_text, UNIQUE(run_id,node_key))`; `edge(id, run_id, edge_key, kind, from_node_id→node, to_node_id→node, discriminator, derivation, confidence, heuristic_id, heuristic_version, attributes jsonb, UNIQUE(run_id,edge_key), UNIQUE(run_id,from,to,kind,discriminator), CHECK inferred exige confidence/heurística)`; `node_evidence(node_id,evidence_id)`; `edge_evidence(edge_id,evidence_id)`.
 - **Fluxos e achados:** `flow(id, run_id, flow_key, entry_node_id→node, scope backend|e2e, builder_version, truncated, UNIQUE(run_id,flow_key))`; `flow_step(id, flow_id, step_key, parent_step_id, node_id, via_edge_id, depth, branch_index, is_primary, cycle_target_step_id, UNIQUE(flow_id,step_key))`; tabelas `finding`, `finding_anchor`, `finding_evidence` criadas para F6 (vazias até F6); `diagnostic(id, run_id, code, severity, message, producer_id, producer_version, path, posições, details jsonb)`; `coverage(run_id PK, metrics jsonb)`.
 - **Índices:** por `(run_id,kind)` em nós/arestas, `(run_id,module_key)`, `parent_id`, `(from_node_id,kind)`, `(to_node_id,kind)`, `(run_id,path)` em evidência, `flow_step(flow_id|node_id|parent)`, `diagnostic(run_id,code)`, `finding(run_id,category,rule_id)`; **GIN `pg_trgm`** em `node.search_text` (nome + qualifiedName + key em minúsculas).
-- **Cascata:** excluir projeto remove snapshots, runs, artefatos/artefato-metadados, modelo, fluxos, diagnósticos e cobertura no banco (testado); `ArtifactStorage.deleteDataDirectories` remove `snapshots/<id>` e `runs/<id>` após o commit (sem seguir symlinks), e a varredura de órfãos entra na F3d.
-- **Contas/sessão (migração `V2__accounts_sessions.sql`, F3a):** `app_user.google_sub` (`text`, unique, nullable para linhas legadas/testes; login sempre grava) e tabelas do Spring Session JDBC `spring_session`/`spring_session_attributes` (PK/unique/FK em cascata e índices por sessão, expiração e principal). `AppUser` mapeia `google_sub`; o schema de autenticação/sessão é descrito em [plataforma.md](plataforma.md).
+- **Cascata:** excluir projeto remove snapshots, runs, artefatos/artefato-metadados, modelo, fluxos, diagnósticos e cobertura no banco (testado); `ArtifactStorage.deleteDataDirectories` remove `snapshots/<id>`, `runs/<id>` e staging de ingestão `tmp/ingest/<id>*.zip|extract` após o commit (sem seguir symlinks), e a varredura de órfãos entra na F3e.
+- **Contas/sessão (migração `V2__accounts_sessions.sql`, F3a):** `app_user.google_sub` (`text`, unique, nullable para linhas legadas/testes; login sempre grava) e tabelas do Spring Session JDBC `spring_session`/`spring_session_attributes` (PK/unique/FK em cascata e índices por sessão, expiração e principal). `AppUser` mapeia `google_sub`; o schema de autenticação/sessão é descrito em [plataforma.md](plataforma.md). A F3b não altera o schema: usa `snapshot(pending|ready|failed)`, `analysis_run(status=queued)` e `diagnostic` existentes.
 
 ## 4. Acesso híbrido
 
@@ -43,10 +43,14 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 
 ## 5. Volume e artefatos
 
-- Layout: `snapshots/<snapshotId>/` e `runs/<runId>/facts/<producerId>-<producerVersion>.json`; `runId`/`snapshotId` são UUID; `producerId`, `producerVersion` e `schemaVersion` obedecem `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` (rejeita path traversal); `kind = facts`.
+- Layout:
+  - `tmp/ingest/<snapshotId>.zip` (upload ZIP aguardando extração), `tmp/ingest/<snapshotId>.extract` (extração temporária) e `snapshots/<snapshotId>/` (snapshot final imutável);
+  - `runs/<runId>/facts/<producerId>-<producerVersion>.json` (artefato de fatos); `runId`/`snapshotId` são UUID; `producerId`, `producerVersion` e `schemaVersion` obedecem `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` (rejeita path traversal); `kind = facts`.
+- **Ingestão ZIP (F3b, detalhes em [ingestao.md](ingestao.md)):** `ZipSubmissionService` grava staging com teto de 10 MiB e SHA-256; `content_hash` é o SHA-256 do ZIP recebido, `content_ref = zip:<sha256>`, `root_path = snapshots/<snapshotId>`, `status=pending`. `SnapshotIngestionService` extrai em `tmp/ingest/<snapshotId>.extract`, promove atomicamente para `snapshots/<snapshotId>` e marca `ready`; falhas marcam `failed` e removem ZIP, extração e snapshot parcial. Diretórios e arquivos são derivados do UUID, nunca do nome enviado; `source_ref` é só nome base sanitizado (≤120 chars).
 - `ArtifactStorage.storeFacts` valida tamanho máximo **64 MiB**, calcula `sha256` e tamanho em bytes UTF-8, grava temporário no mesmo diretório e move com `ATOMIC_MOVE` (fallback move), recusa sobrescrever artefato existente (`ARTIFACT_EXISTS`). Leitura/deleção só aceitam path relativo sem `/` inicial, `\`, `.` ou `..` e dentro do root (`ARTIFACT_INVALID`). Falha de leitura → `ARTIFACT_READ_FAILED`; escrita → `ARTIFACT_WRITE_FAILED`.
 - `analysis_artifact` é inserido na transação de publicação com `kind`, produtor/versão, `schema_version`, `rel_path`, `sha256` e `size_bytes`. Falha de publicação remove o arquivo recém-gravado (best effort) e não cria linha; crash entre arquivo e banco pode deixar arquivo órfão, tratado na F3.
-- Na exclusão de projeto (F3a), a remoção dos diretórios de snapshots/runs ocorre depois do commit; falha de volume é registrada sem detalhes e o órfão fica para a limpeza F3d.
+- Diagnósticos de ingestão (arquivos ignorados/ZIP aninhado) são inseridos em `diagnostic` na mesma transação do snapshot `ready`, com `producer_id=ingestion`, `producer_version=1` e `details` JSONB (`ingestao.md`).
+- Na exclusão de projeto (F3a/F3b), a remoção dos diretórios de snapshots/runs/staging de ingestão ocorre depois do commit; falha de volume é registrada sem detalhes e o órfão fica para a limpeza F3e.
 
 ## 6. Publicação atômica, rollback e versões
 
@@ -88,3 +92,4 @@ Superfície HTTP em `/api/runs/{runId}`, somente `GET`, descrita originalmente e
 - `AnalysisPipelineServiceTest`: falha de publicação limpa artefato e retorna erro; exceção inesperada marca `PIPELINE_FAILED`; entradas nulas/JSON inválido/artefato existente.
 - `MiranteApplicationTests`/`HealthSmokeTest`: contexto sobe com Flyway/validate/Testcontainers e health sem detalhes; `FactsSchemaFilesTest`/`ModelSchemaFilesTest`/`SchemaCheck` cobrem contratos; JaCoCo exige ≥70% do backend e ≥60% dos pacotes `com.mirante.api` e `com.mirante.platform`.
 - `PlatformIntegrationTest`/`ProductionSecurityProfileTest`/`GoogleOAuth2UserServiceTest` (F3a): sessão JDBC/CSRF/cookies, login Google vs local/test, projetos e ownership — detalhes em [plataforma.md §8](plataforma.md#8-schema-e-testes-críticos).
+- `ZipArchiveExtractorTest`/`ZipSubmissionServiceTest`/`ZipIngestionIntegrationTest` (F3b): upload ZIP, staging/hash, extração segura, limites, diagnósticos, falhas/limpeza e ownership — detalhes em [ingestao.md §6](ingestao.md#6-testes-críticos); JaCoCo exige ≥60% em `com.mirante.ingestion`.
