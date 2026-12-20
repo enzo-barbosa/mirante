@@ -2,56 +2,75 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-19
-revisar_quando: um extrator, chave, heurística, limite, diagnóstico ou campo de fatos mudar; nova versão de schema ou de worker
+revisar_quando: um extrator, chave, heurística, limite, diagnóstico, métrica de cobertura ou campo de fatos mudar; nova versão de schema ou de worker
 ---
 
 # Arquitetura — Analisadores (worker Java/Spring)
 
-Dono único do **contrato de extração do worker Java/Spring** e da emissão de **fatos**. A forma executável é o JSON Schema [`contracts/schemas/facts/v0/facts.schema.json`](../../contracts/schemas/facts/v0/facts.schema.json); se doc e schema divergirem, o schema vence e este doc é corrigido. A semântica do modelo canônico, das relações e dos fluxos mora em [modelo-arquitetural.md](modelo-arquitetural.md); a decisão de parser e a ressalva de cobertura, em [ADR-0012](../adr/0012-parser-java-e-contrato-de-fatos.md). Status de implementação só em [estado.md](../estado.md).
+Dono único do **contrato de extração/resolução do worker Java/Spring** e da emissão de **fatos**. A forma executável é o JSON Schema [`contracts/schemas/facts/v0/facts.schema.json`](../../contracts/schemas/facts/v0/facts.schema.json); se doc e schema divergirem, o schema vence e este doc é corrigido. A semântica do modelo canônico, das relações e dos fluxos mora em [modelo-arquitetural.md](modelo-arquitetural.md); a decisão de parser e a ressalva de cobertura, em [ADR-0012](../adr/0012-parser-java-e-contrato-de-fatos.md) e na [análise de cobertura F2b](../analises/2026-12-19-cobertura-f2b.md). Status de implementação só em [estado.md](../estado.md).
 
 ## 1. Fronteira e entrada
 
-O worker Java é um processo standalone (Maven próprio em `workers/java/`, Java 21, fat jar) invocado pelo orquestrador como subprocesso. Nesta fatia (**F2a**) ele faz extração **estrutural** source-only: não resolve chamadas, não correlaciona, não persiste, não lê configuração do servidor e **não executa** build, Maven, script, hook ou annotation processor do snapshot. O ambiente sanitizado, timeout e teto de memória são responsabilidade do orquestrador (F2c/F3).
+O worker Java é um processo standalone (Maven próprio em `workers/java/`, Java 21, fat jar) invocado pelo orquestrador como subprocesso. Em **F2a + F2b** ele faz extração estrutural e resolução de chamadas **source-only**: não executa build, Maven, script, hook ou annotation processor do snapshot, não faz rede, não correlaciona, não persiste e não lê segredos do servidor. O ambiente sanitizado, timeout e teto de memória são responsabilidade do orquestrador (F2c/F3).
 
-- **Layout reconhecido:** `pom.xml` na raiz (um módulo Maven), fontes em `src/main/java`, migrations em `src/main/resources/db/migration/**/*.sql`. Outros diretórios (testes, `target`, `node_modules`, `.git`) não são lidos.
+- **Layout reconhecido:** `pom.xml` na raiz (um módulo Maven); fontes em `src/main/java`; migrations em `src/main/resources/db/migration/**/*.sql`; config de URL base apenas nos arquivos de topo de `src/main/resources/` (`application.properties`, `application.yml`, `application.yaml` e perfis `application-<perfil>.properties|yml|yaml`).
 - **Limites:** symlinks não são seguidos e viram diagnóstico; arquivo de texto acima de 1 MiB (`ExtractionLimits.MAX_TEXT_FILE_BYTES`) é ignorado com diagnóstico antes de ler/parsear; UTF-8 inválido também é diagnosticado e ignorado.
+- **Resolução de símbolos:** JavaParser 3.29.0 + `JavaSymbolSolver` com `JavaParserTypeSolver` das fontes do snapshot e `ReflectionTypeSolver` restrito à JRE (`JRE_ONLY`); **sem jars do projeto/classpath**, sem rede. Falha de resolução nunca é silenciosa: vira heurística versionada ou nó `unresolved`/diagnóstico.
 - **CLI:** `java -jar mirante-java-worker.jar --root <snapshot> --output <facts.json>` (também `--help`).
   - Saída `0`: sucesso; stdout vazio; arquivo escrito em UTF-8, JSON compacto terminado em `\n`.
   - Saída `1`: falha operacional (raiz inexistente/não-diretório, falha de escrita); mensagem curta em stderr, sem stack trace, sem tocar `--output`.
   - Saída `2`: uso inválido (argumento ausente/desconhecido/duplicado, caminho inválido); imprime uso em stderr.
   - **Escrita atômica:** cria diretórios-pai, escreve temporário no mesmo diretório do destino e move com `ATOMIC_MOVE` + `REPLACE_EXISTING` (fallback para move com replace se o FS não suportar); em falha o temporário é removido e um output existente permanece intacto.
-- **Determinismo:** sem relógio, aleatoriedade ou rede. Nós, relações e diagnósticos são ordenados por chave/código; listas e mapas (`metadata`, `attributes`, `details`) têm ordem canônica; a mesma entrada com a mesma versão produz os mesmos bytes.
+- **Determinismo:** sem relógio, aleatoriedade ou rede. Nós, relações, diagnósticos e mapas são ordenados por chave/código; listas e mapas (`metadata`, `attributes`, `details`, `coverage.metrics`) têm ordem canônica; a mesma entrada com a mesma versão produz os mesmos bytes.
 
 ## 2. Artefato de fatos v0
 
-O worker emite um `FactsArtifact` com `factsVersion = "v0"`, `workerId = "java-analyzer"`, `workerVersion = "0.1.0"`, `language = "java"`, `nodes[]`, `edges[]`, `httpCalls[]` (vazio no Java), `diagnostics[]`. Campos nulos são omitidos; a validação contra o schema faz parte dos testes.
+O worker emite um `FactsArtifact` com `factsVersion = "v0"`, `workerId = "java-analyzer"`, `workerVersion = "0.1.0"`, `language = "java"`, `nodes[]`, `edges[]`, `httpCalls[]` (vazio no Java), `diagnostics[]` e `coverage` (aditivo opcional no schema; sempre emitido pelo worker). Campos nulos são omitidos; a validação contra o schema faz parte dos testes.
 
-- **Evidência** é embutida no nó/relação (`path` relativo ao snapshot com `/`, sem `..` nem barra inicial; `startLine`/`startCol`/`endLine`/`endCol` 1-based inclusivos; `sourceType` `code`/`migration`/`manifest`). `@Entity` etc. usam spans do JavaParser; tabelas usam o trecho do `CREATE TABLE`; módulo usa a tag `<artifactId>` do POM.
-- **Derivação** em F2a: `direct` (sintaxe/anotação por nome simples/DDL), `resolved` (referência de tipo resolvida pelo índice de tipos do snapshot) e `inferred` (apenas a heurística de nomenclatura de tabela). Não há `observed_runtime` nem aresta `http_calls` (nasce na correlação).
-- **Relações emitidas em F2a:** `depends_on` (DI, `attributes.mechanism = "injection"`), `extends`, `implements`, `handled_by` (endpoint → função handler), `maps_to` (entidade → tabela). Chamadas (`calls`, `reads`, `writes`, `calls_external`) ficam para F2b; `renders`/`http_calls` para F5/F2c.
-- **Cobertura não mora no worker:** `Coverage` é calculada na correlação (F2c) a partir dos fatos e diagnósticos.
+- **Evidência** é embutida no nó/relação (`path` relativo ao snapshot com `/`, sem `..` nem barra inicial; `startLine`/`startCol`/`endLine`/`endCol` 1-based inclusivos; `sourceType` `code`/`migration`/`manifest`/`config`). Código usa spans do JavaParser; tabelas usam o `CREATE TABLE`; módulo usa `<artifactId>`; config allowlist usa a linha do valor.
+- **Derivação:** `direct` (sintaxe/DDL chave, alvo não resolvido, cliente externo sem resolução semântica), `resolved` (resolução semântica determinística direta de tipo/função/construtor) e `inferred` (heurística versionada com `heuristicId`/`heuristicVersion`/`confidence`). Não há `observed_runtime` nem aresta `http_calls` (nasce na correlação).
+- **Relações emitidas pelo worker:** `depends_on` (DI), `extends`, `implements`, `handled_by` (endpoint → handler), `maps_to` (entidade → tabela), `calls` (função → função), `reads`/`writes` (função de repositório → tabela), `calls_external` (função → `external_service` ou `unresolved`). `renders`/`http_calls` são F5/F2c.
+- **Cobertura no worker:** `coverage.metrics` é objeto de inteiros calculados na execução (nunca digitados à mão). A correlação (F2c) agrega esses números, `unresolved` e diagnósticos no `Coverage` do modelo; não há percentuais no artefato.
 
-### Catálogo de diagnósticos (F2a)
+### 2.1 Métricas de cobertura (`coverage.metrics`)
 
-`severity` é diagnóstico (`warning`), não erro de execução; `details` é objeto ordenado e pode conter dicas sanitizadas (sem blocos de código, limitadas a 160/200 caracteres).
+| Métrica | Definição |
+|---|---|
+| `java_files`, `java_parsed` | arquivos `.java` regulares descobertos / parseados com sucesso |
+| `call_sites` | chamadas de método processadas + construções explícitas de tipo do projeto com construtor modelado (não conta `new` externo nem construtor implícito/default/canônico sem declaração) |
+| `calls_resolved` / `calls_inferred` / `calls_unresolved` / `calls_ignored_logging` / `external_calls` | classificação de cada `call_site`; `external_calls` = chamadas de cliente HTTP com `external_service` resolvido; externas sem alvo contam em `calls_unresolved` |
+| `calls_ambiguous_sites` | subconjunto de `calls_inferred` com mais de um candidato (uma aresta `inferred` `low` por candidato) |
+| `calls_by_heuristic.<id>` | sites classificados por cada heurística (`lombok-accessor`, `record-accessor`, `spring-data-crud`, `project-receiver-fallback`, `logging-ignored`, `http-client-pattern`) |
+| `calls_unresolved_by_reason.<reason>` | `symbol_not_found`, `ambiguous`, `dynamic`, `unsupported` |
+| `calls_implicit_receiver` | chamadas sem escopo explícito (`this`/`super`/implícito) |
+| `calls_project_receiver` | chamadas cujo alvo/receptor é do projeto; inclui construtores do projeto e exclui chamadas tratadas como cliente externo/logging |
+| `calls_project_receiver_resolved` / `_inferred` / `_unresolved` | decomposição de `calls_project_receiver`; a soma é `calls_project_receiver` |
+| `external_urls_unresolved` | tentativas de cliente HTTP sem `external_service` normalizável (URL/config/mapeamento) |
+| `reads` / `writes` | relações de acesso a dados emitidas (por função/query de repositório → tabela) |
+| `synthetic_functions` | funções sintéticas distintas criadas por heurística (Lombok/record/Spring Data) |
+
+Invariantes: `call_sites = calls_resolved + calls_inferred + calls_unresolved + calls_ignored_logging + external_calls`; `calls_project_receiver = resolved + inferred + unresolved` (≤ `call_sites`). Logging ignorado não vira nó/aresta `unresolved`.
+
+### 2.2 Catálogo de diagnósticos
+
+`severity` é diagnóstico (`warning`), não erro de execução; `details` é objeto ordenado com dicas sanitizadas (sem blocos de código/valores de argumento, limitadas a 160/200 caracteres).
 
 | Código | Gatilho |
 |---|---|
-| `POM_NOT_FOUND` | `pom.xml` ausente na raiz; módulo não é emitido e `moduleKey` fica nulo |
-| `POM_TOO_LARGE` | `pom.xml` acima do limite de bytes |
-| `POM_INVALID` | XML malformado, DTD/entidade externa rejeitada, sem `artifactId` ou falha de leitura |
+| `POM_NOT_FOUND` / `POM_TOO_LARGE` / `POM_INVALID` | POM ausente/acima do limite/XML malformado, DTD/entidade externa rejeitada, sem `artifactId` ou falha de leitura |
 | `JAVA_SOURCE_ROOT_NOT_FOUND` | `src/main/java` ausente ou falha ao listar |
-| `JAVA_FILE_TOO_LARGE` | arquivo `.java` acima do limite; não é parseado |
-| `JAVA_READ_ERROR` | falha de leitura/decodificação UTF-8 do arquivo `.java` |
-| `JAVA_PARSE_ERROR` | JavaParser rejeitou o arquivo; arquivo ignorado, demais seguem |
-| `MIGRATION_READ_ERROR` | falha ao listar ou ler migration |
-| `MIGRATION_FILE_TOO_LARGE` | `.sql` acima do limite; ignorado |
-| `FILE_SYMLINK_IGNORED` | symlink em `pom.xml`, fonte, migration ou diretório de migrations; não seguido |
-| `ENDPOINT_PATH_UNRESOLVED` | path de mapping não literal (constante/expressão); o trecho não gera endpoint |
-| `ENDPOINT_METHOD_UNRESOLVED` | `method` de `@RequestMapping` não literal/fora de `RequestMethod.*`; endpoint não emitido |
-| `ENDPOINT_METHOD_CONFLICT` | interseção vazia entre método HTTP do mapping de classe e do método |
-| `ENTITY_TABLE_UNRESOLVED` | `name`/`schema` de `@Table` não literal; entidade não é vinculada |
-| `ENTITY_TABLE_NOT_FOUND` | tabela da entidade (anotação ou heurística) ausente nas migrations |
+| `JAVA_FILE_TOO_LARGE` / `JAVA_READ_ERROR` / `JAVA_PARSE_ERROR` | arquivo grande/UTF-8 inválido/sintaxe inválida; arquivo ignorado, demais seguem |
+| `MIGRATION_READ_ERROR` / `MIGRATION_FILE_TOO_LARGE` | falha ao listar/ler migration ou `.sql` acima do limite |
+| `CONFIG_READ_ERROR` / `CONFIG_TOO_LARGE` | falha ao ler config allowlist ou arquivo acima do limite |
+| `FILE_SYMLINK_IGNORED` | symlink em `pom.xml`, fonte, migration, config ou diretório; não seguido |
+| `ENDPOINT_PATH_UNRESOLVED` / `ENDPOINT_METHOD_UNRESOLVED` / `ENDPOINT_METHOD_CONFLICT` | path/método de mapping não literal ou conflito de métodos; endpoint não inventado |
+| `ENTITY_TABLE_UNRESOLVED` / `ENTITY_TABLE_NOT_FOUND` | `@Table(name/schema)` não literal ou tabela ausente nas migrations |
+| `CALL_AMBIGUOUS` | fallback de projeto com múltiplos candidatos; uma aresta `inferred` por candidato |
+| `REPOSITORY_ENTITY_UNRESOLVED` / `REPOSITORY_TABLE_UNRESOLVED` | repositório Spring Data com entidade genérica não resolvida ou sem tabela mapeada; CRUD/data access não vinculados à tabela |
+| `REPOSITORY_QUERY_UNRESOLVED` | `@Query`/`nativeQuery` não literal ou query derivada sem tabela/literal; `reads`/`writes` não emitidos |
+| `EXTERNAL_URL_UNRESOLVED` / `EXTERNAL_CALL_UNRESOLVED` | cliente HTTP reconhecido com URL/config não normalizável ou mapeamento/método não suportado; nenhum `external_service` inventado |
+
+Chamadas comuns não resolvidas (bibliotecas/JDK/externas) **não** geram diagnóstico por chamada: ficam como nó `unresolved` + aresta `calls` + contagem em cobertura. Sem diagnóstico, o artefato valida contra o schema `facts v0`.
 
 ## 3. Chaves e identidade
 
@@ -60,60 +79,74 @@ Chaves são determinísticas e não contêm linha/coluna, caminho absoluto, ID d
 | Elemento | Formato/regra |
 |---|---|
 | Módulo | `module:maven:<groupId ou _>:<artifactId>` |
-| Tipo | `type:java:<FQN>` (inclui tipos aninhados de membro) |
-| Função | `function:java:<FQN do dono>#<nome>(<tipos dos parâmetros>)`; construtor usa o nome simples do tipo; construtor compacto de record usa os componentes; membro de anotação usa `()` |
-| Endpoint | `endpoint:http:<METHOD>:<path normalizado>`; `METHOD` inclui `ANY` quando `@RequestMapping` não restringe método |
+| Tipo | `type:java:<FQN>` |
+| Função | `function:java:<FQN do dono>#<nome>(<tipos dos parâmetros>)`; construtor usa o nome simples do tipo; construtor compacto de record usa os componentes; membro de anotação usa `()`; funções sintéticas usam a mesma chave da função que representam (`Profile#getDisplayName()`, `AccountRepository#save(Account)`, `Summary#message()`) |
+| Endpoint | `endpoint:http:<METHOD>:<path normalizado>`; `METHOD` inclui `ANY` sem restrição |
 | Tabela | `table:postgres:<schema>.<nome>` (schema padrão `public`) |
-| Não resolvido | `unresolved:java:<reason>:<sha256(identity)[0:16]>`; `reason` ∈ `symbol_not_found`, `ambiguous`; `identity` é o FQN do import explícito quando existe, senão a grafia-fonte; para ambíguos inclui os candidatos ordenados |
-| Relação | `edge:<kind>:<sha256(fromKey + "\n" + toKey + "\n" + kind + "\n" + discriminator)[0:24]>`; `discriminator` é `""` em F2a |
+| Serviço externo | `external_service:http:<origin>` (ex.: `external_service:http:https://api.example.com[:porta]`); protocolo no metadado |
+| Não resolvido | `unresolved:java:<reason>:<sha256(identity)[0:16]>`; `reason` ∈ `symbol_not_found`, `ambiguous`, `dynamic`, `unsupported`; tipo usa FQN do import explícito/grafia-fonte; função usa `<receiver>#<nome>/<aridade>` (construtor `<dono>#<init>/<aridade>`); cliente externo usa `external\|<client>\|<método>\|...` |
+| Relação | `edge:<kind>:<sha256(fromKey + "\n" + toKey + "\n" + kind + "\n" + discriminator)[0:24]>`; `discriminator` é `""` em `calls`, `reads`, `writes`; `calls_external` usa `client\|httpMethod\|target` (ou `client\|httpMethod\|hint` quando não resolvida) para separar ocorrências semanticamente distintas do mesmo par |
 
-Nó `unresolved` tem `kind = "unresolved"`, `name` igual ao nome simples do tipo, `qualifiedName` igual ao FQN do import explícito quando conhecido, `derivation = "direct"` e `metadata = {reason, hint, expectedKind: "type"}`; `hint` é a grafia do tipo (com genéricos), sanitizada e limitada a 200 caracteres. Quando o mesmo não resolvido aparece em vários pontos, a chave é a mesma e as evidências são acumuladas.
+Nó `unresolved` tem `kind = "unresolved"`, `derivation = "direct"`, `metadata = {reason, hint, expectedKind}`; `expectedKind` ∈ `type`, `function`, `external_service`; `hint` é sanitizada, limitada a 200 caracteres e nunca inclui valores de argumentos/literais. Chave e evidências acumulam entre ocorrências do mesmo alvo; `qualifiedName` é o FQN/identidade quando conhecido (`null` em `dynamic`). Funções sintéticas têm `derivation = "inferred"`, `confidence`, `metadata.synthetic = true`, `generatedBy` (`lombok`, `record`, `spring-data`), `heuristicId`/`heuristicVersion` e evidência no campo/componente/declaração do repositório.
 
-## 4. Extração estrutural
+## 4. Extração e resolução
 
-### 4.1 Módulo, tipos e funções
+### 4.1 Módulo, tipos e funções (F2a)
 
-- **Módulo:** DOM do `pom.xml` com `disallow-doctype-decl`, entidades externas e DTD desligados; lê `artifactId` e `groupId` do projeto (fallback para o `parent`). Sem POM válido, não há nó `module` nem `moduleKey` (os demais nós usam `moduleKey` nulo).
-- **Tipos:** todos os `type` declarados em `src/main/java`, inclusive tipos aninhados de membro (tipos locais/anônimos não são modelados). `metadata.symbolKind` ∈ `class`, `interface`, `record`, `enum`, `annotation`; `metadata.annotations` é a lista ordenada de nomes simples (anotações qualificadas contam pelo nome simples).
-- **Estereótipo (`metadata.stereotype`):** primeira regra aplicável, nesta ordem: (1) `@RestController`/`@Controller`/`@RestControllerAdvice`/`@ControllerAdvice` → `controller`; (2) `@Repository` → `repository`; (3) `@Service` → `service`; (4) `@Configuration`/`@SpringBootApplication` → `configuration`; (5) `@FeignClient` → `client`; (6) `@Entity` → `entity`; (7) método com `@Scheduled` → `job`; (8) método com `@EventListener`/`@KafkaListener`/`@RabbitListener`/`@JmsListener`/`@TransactionalEventListener`/`@StreamListener` → `listener`; senão `unknown`.
-- **Funções:** métodos, construtores, construtor compacto de record e membros de anotação. `metadata`: `ownerKey`, `signature`, `visibility` (`public`/`protected`/`private`/`package-private`; método de interface sem modificador é `public`), `isStatic`, `isConstructor`, `annotations` ordenadas. Evidência é o span da declaração. Não são sintetizados acessores/constructores implícitos de record, getters/setters Lombok nem lambdas.
+- **Módulo:** DOM do `pom.xml` sem DTD/entidades externas; `artifactId` e `groupId` (fallback `parent`). Sem POM válido, não há nó `module` nem `moduleKey`.
+- **Tipos:** todos em `src/main/java`, inclusive aninhados de membro; `metadata.symbolKind` ∈ `class`, `interface`, `record`, `enum`, `annotation`; `metadata.annotations` são nomes simples ordenados. **Estereótipo:** controller (`@RestController`/`@Controller`/`*Advice`), repository, service, configuration (`@Configuration`/`@SpringBootApplication`), client (`@FeignClient`), entity (`@Entity`), job (método `@Scheduled`), listener (`@EventListener`/`@KafkaListener`/`@RabbitListener`/`@JmsListener`/`@TransactionalEventListener`/`@StreamListener`) ou unknown, nessa prioridade.
+- **Funções diretas:** métodos, construtores, construtor compacto de record e membros de anotação; `ownerKey`, `signature`, `visibility`, `isStatic`, `isConstructor`, `annotations`; evidência na declaração. Acessores/constructores implícitos não são nós diretos — nascem apenas por heurística quando chamados.
+- Anotações e tipos são reconhecidos por nome simples/índice do snapshot; homônimo de outra biblioteca pode ser confundido (limitação do source-only documentada no ADR-0012).
 
-Sem classpath, o reconhecimento de anotações e tipos usa o **nome simples** e o índice de tipos do snapshot — anotação de mesmo nome de outra biblioteca pode ser confundida; isso é uma limitação declarada (ADR-0012), não um erro silencioso.
+### 4.2 Endpoints Spring MVC e hierarquia/DI/entidades (F2a)
 
-### 4.2 Endpoints Spring MVC
+- **Endpoints:** `@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`/`@PatchMapping`/`@RequestMapping` em método, prefixo `@RequestMapping` de classe; `value`/`path` literal (string/array) e `method = RequestMethod.X` (simples/array/qualificado). Sem `method`, `ANY`; interseção vazia → `ENDPOINT_METHOD_CONFLICT`. Path normalizado (`/` inicial, barras colapsadas, sem barra final exceto `/`). Expressão não literal não vira endpoint; array misto emite só os literais + diagnóstico. `metadata` do endpoint: `httpMethod`, `path`, `framework = "spring_mvc"`.
+- **Hierarquia:** `extends`/`implements` resolvidos pelo índice de tipos (imports explícitos, mesmo pacote, aninhados do dono, wildcards não estáticos); alvo externo/ambíguo vira `unresolved` + aresta `direct`.
+- **DI:** tipos gerenciados pelo Spring; campos não estáticos `@Autowired`/`@Resource`/`@Inject` ou `final` sem inicializador; construtores anotados se houver, senão único construtor explícito; ignora `@Value` (campo/parâmetro), primitivos e não nominais; `depends_on` com `mechanism = injection` (`resolved` para tipo do projeto, `direct` para `unresolved`).
+- **Entidades:** `@Entity` + `@Table(name/schema)` literal → `maps_to` `direct` (`via = table_annotation`); sem nome, heurística `spring-naming-to-table` v1 (`camelCase → snake_case`, `inferred`, `medium`, `via = naming_strategy`); tabela ausente ou atributo dinâmico → diagnóstico, sem inventar tabela.
+- **Tabelas:** migrations `.sql` recursivas; comentários `--`/`/* */` e strings `''` mascarados preservando offsets; `CREATE [OR REPLACE] [UNLOGGED] [TEMPORARY] TABLE [IF NOT EXISTS] [schema.]tabela`; unquoted minúsculo (PostgreSQL), quoted preservado, schema padrão `public`; `metadata = {schema, name, origin: "migration"}`; sem colunas/constraints/relacionamentos nesta fatia.
 
-- Anotações de método: `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping`, `@PatchMapping` e `@RequestMapping`; prefixo de classe: `@RequestMapping`. Lê `value`/`path` (string ou array de strings literais) e, em `@RequestMapping`, `method = RequestMethod.X` (simples, array ou qualificado `*.RequestMethod`).
-- Combina prefixo de classe × path do método × métodos; sem `method`, o endpoint fica `ANY`; classe e método restritos usam interseção (vazia → `ENDPOINT_METHOD_CONFLICT`). O path normalizado recebe `/` inicial, barras consecutivas colapsam e barra final é removida exceto na raiz `/`. Duplicatas da mesma chave acumulam evidências e relações `handled_by` distintas por handler.
-- `metadata` do endpoint: `httpMethod`, `path`, `framework = "spring_mvc"`; `name = "<METHOD> <path>"`; evidência da anotação do método e, quando houver, do `@RequestMapping` de classe.
-- Expressão não literal nunca vira endpoint: em array misto, os membros literais são emitidos e o restante gera diagnóstico; se só houver expressão dinâmica, nada é emitido.
+### 4.3 Resolução de chamadas (F2b)
 
-### 4.3 Hierarquia, injeção de dependência e entidades
+- **Sites:** `MethodCallExpr` em métodos/construtores/compactos (inclui lambdas/anônimos inline atribuídos à função container; ignora corpos de tipos locais). `ObjectCreationExpr` só entra quando o tipo é do projeto **e** há construtor explícito/compacto modelado; `new` externo, anônimo e construtor implícito/default/canônico sem declaração não contam como `call_site` (limitação explícita; construtores implícitos não viram nós).
+- **Ordem determinística por site:** (1) resolução semântica direta para função do projeto (`resolved`); (2) logging ignorado; (3) fallback por receptor do projeto + nome/aridade; (4) CRUD herdado Spring Data; (5) acessor de record; (6) acessor Lombok; (7) cliente HTTP externo/Feign; (8) `unresolved`.
+- **Relação `calls`:** `function → function`; `attributes.mode` = `async` quando o alvo tem `@Async` ou retorno `CompletableFuture`/`CompletionStage`/`Future`, senão `sync`; `attributes.dispatch` = `direct` (classe concreta), `interface` (alvo declarado em interface do projeto) ou `proxy` (método sintético de repositório Spring Data). Evidência no call site; múltiplas chamadas da mesma função ao mesmo alvo acumulam evidências na mesma aresta.
+- **Fallback (`project-receiver-fallback` v1):** quando a resolução direta falha mas o receptor é tipo do projeto, candidatos são funções/construtores **declarados não sintéticos** do receptor e seus ancestrais de projeto com mesmo nome e aridade (ou varargs). 1 candidato → `inferred` `medium`; >1 → uma aresta `inferred` `low` por candidato + `CALL_AMBIGUOUS`; 0 → segue para as demais heurísticas/`unresolved`.
+- **Ambiguidade:** nunca escolhe um candidato em silêncio (modelo § 4); todas as candidatas ficam visíveis com a mesma evidência e contagem de site uma única vez (`calls_ambiguous_sites`).
+- **Não resolvido:** sem alvo do projeto/heurística, cria nó `unresolved` (`expectedKind = "function"`) + aresta `calls` `direct` com `attributes.mode = sync`; `reason = symbol_not_found` quando o receptor é conhecido e `dynamic` quando não; identidade `<receiver>#<nome>/<aridade>`; cobertura em `calls_unresolved`/por motivo. Não gera diagnóstico por chamada.
+- **`reads`/`writes`:** `function (repositório) → table`; `attributes.operation` ∈ `select`/`insert`/`update`/`delete`/`any`; `attributes.via` ∈ `jpa_method` (CRUD herdado sintético), `derived_query` (nome derivado), `query` (`@Query` não nativo) e `native` (`nativeQuery = true`). `@Modifying`/palavra-chave SQL decidem leitura/escrita; texto da query nunca é armazenado. `reads`/`writes` contam relações emitidas.
 
-- **Hierarquia:** `extends`/`implements` de classes, interfaces, enums e records. O alvo é resolvido pelo índice de tipos do snapshot (imports explícitos, mesmo pacote, tipos aninhados do dono e wildcards não estáticos). Resolvido → aresta `resolved` para o `type` alvo; externo/desconhecido/ambíguo → nó `unresolved` + aresta `direct` com a mesma evidência.
-- **DI estrutural:** só em tipos gerenciados pelo Spring (`@RestController`, `@Controller`, variantes `*Advice`, `@Service`, `@Repository`, `@Configuration`, `@Component`, `@SpringBootApplication`, `@FeignClient`). Campos não estáticos: anotados `@Autowired`/`@Resource`/`@Inject` ou `final` sem inicializador (construtor explícito ou Lombok `@RequiredArgsConstructor`). Construtores: se houver algum anotado, só os anotados; senão, o único construtor explícito. `@Value` (em campo ou parâmetro), primitivos e tipos não nominais são ignorados; `@Autowired` em campo é suportado mesmo com zero ocorrências no corpus de referência.
-- Cada dependência gera uma única aresta `depends_on` do `type` dono para o `type` alvo (`derivation = resolved`, `attributes.mechanism = "injection"`) ou para um nó `unresolved` (`direct`); ocorrências múltiplas (campo + construtor) acumulam evidências no mesmo par. Evidência é o span da referência de tipo.
-- **Entidades:** tipos com `@Entity`. Com `@Table(name = literal)`, a tabela `schema.nome` (schema padrão `public` ou literal de `@Table(schema)`) é procurada nas tabelas de migrations → aresta `maps_to` `direct`, `via = table_annotation`. Sem nome explícito, deriva `camelCase → snake_case` pela heurística `spring-naming-to-table` versão `1` (`inferred`, `confidence = medium`, `via = naming_strategy`). Nome/schema não literal → `ENTITY_TABLE_UNRESOLVED`, sem aresta; tabela ausente → `ENTITY_TABLE_NOT_FOUND`, sem aresta e sem inventar nó `table`.
+### 4.4 Heurísticas versionadas
 
-### 4.4 Tabelas via migrations
+| `heuristicId` | v | Confiança | Disparo e efeito |
+|---|---|---:|---|
+| `lombok-accessor` | 1 | `high` | Tipo com `@Getter`/`@Setter`/`@Data`/`@Value` (ou anotação no campo; `AccessLevel.NONE` desliga) e chamada `getX`/`isX`/`setX` sem método declarado. Getter `getX` (ou `isX` para `boolean` primitivo, preservando componente que já começa com `isX`); setter `setX(tipo)`. Cria função sintética no dono (`generatedBy = lombok`) e aresta `calls` `inferred`; método declarado sempre vence. `@Accessors` fluente não é suportado. |
+| `record-accessor` | 1 | `high` | Chamada `<componente>()` sem argumentos em `record` do projeto sem método declarado; cria função sintética `<componente>()` (`generatedBy = record`) e `calls` `inferred`. |
+| `spring-data-crud` | 1 | `high` | Interface do projeto que estende diretamente `JpaRepository`, `CrudRepository`, `ListCrudRepository` ou `PagingAndSortingRepository` com genéricos `<Entidade, ID>` resolvidos para tipo do projeto. Métodos suportados por nome+aridade: `save`/`saveAndFlush` (Entidade → writes `any`), `saveAll`/`saveAllAndFlush` (`Iterable<Entidade>` → writes `any`), `findById`/`getReferenceById`/`getOne`/`getById`/`existsById` (ID → reads `select`), `findAll()`/`count()` (→ reads `select`), `findAllById(Iterable<ID>)` (reads `select`), `deleteById` (ID → writes `delete`), `delete` (Entidade → writes `delete`), `deleteAll()`/`deleteAllInBatch()` (writes `delete`), `deleteAll(Iterable<Entidade>)`/`deleteInBatch(Iterable<Entidade>)`/`deleteAllById(Iterable<ID>)`/`deleteAllByIdInBatch(Iterable<ID>)` (writes `delete`). Sobrecargas `findAll(Sort/Pageable)` fora do conjunto. Cria função sintética `<Repo>#<método>(<params>)` (`generatedBy = spring-data`), aresta `calls` `inferred` `high` com `dispatch = proxy` e, se a entidade tem tabela, `reads`/`writes` `inferred` `high` via `jpa_method`; sem tabela → `REPOSITORY_TABLE_UNRESOLVED` (uma vez por repositório). |
+| `spring-data-query-method` | 1 | `medium` | Método declarado em repositório com nome derivado (prefixos `find/read/get/query/search/stream/exists/count/delete/remove` contendo `By`) ou `@Query`/`@Modifying`. Nome derivado → `reads`/`select` ou `writes`/`delete` via `derived_query`. `@Query` literal → primeira palavra define `select`/`insert`/`update`/`delete` (senão `any`; `@Modifying` força escrita); `nativeQuery` literal booleano escolhe `native`/`query`. `reads`/`writes` `inferred` `medium`; query dinâmica/não literal ou entidade sem tabela → diagnóstico, sem relação. |
+| `logging-ignored` | 1 | (sem aresta) | Métodos `trace/debug/info/warn/error/is*Enabled/getLogger` em receptor de tipo `Logger`/`Log`, `LoggerFactory.getLogger`, ou campo/expressão `log`/`logger` em tipo com `@Slf4j`/`@Log4j2`/`@CommonsLog`/`@JBossLog`. Não cria nó/aresta `unresolved`; conta em `calls_ignored_logging` e `calls_by_heuristic.logging-ignored`. |
+| `http-client-pattern` | 1 | `medium` | Clientes HTTP reconhecidos: `RestTemplate` (`getForObject/getForEntity/headForHeaders/postForObject/postForEntity/postForLocation/put/delete/patchForObject/optionsForAllow/exchange` com URL no 1º argumento; método pelo nome ou `HttpMethod.*`), `RestClient`/`WebClient` (cadeia de requisição com verbo `get/post/put/delete/patch/head/options` ou `method(HttpMethod.X)` + `uri(...)` opcional, base vinda de campo/`@Value` allowlist/inicializador `.baseUrl(...)`/`create(...)` ou absoluta) e `@FeignClient` (URL na anotação; método/path literal simples em `@GetMapping` etc. ou `@RequestMapping`). URL literal/constante/campo `@Value`/placeholder allowlist resolve `external_service` (origem + path sem query/userinfo/fragment) + `calls_external` `inferred`; cadeia de requisição conta como um site (calls auxiliares da cadeia consumidos). URL/método/mapeamento dinâmico ou base ausente → `calls_external` `direct` para `unresolved` (`expectedKind = external_service`) + `EXTERNAL_URL_UNRESOLVED`/`EXTERNAL_CALL_UNRESOLVED`; nunca inventa serviço. |
+| `spring-naming-to-table` | 1 | `medium` | Já descrita em §4.2 (`maps_to` inferido por camelCase→snake_case). |
 
-- Lê recursivamente `src/main/resources/db/migration/**/*.sql` em ordem determinística. Comentários `--`/`/* */` e literais entre aspas simples (incluindo `''`) são mascarados preservando tamanho/linhas antes do match, evitando falsos `CREATE TABLE`.
-- Extrai `CREATE [OR REPLACE] [UNLOGGED] [TEMPORARY] TABLE [IF NOT EXISTS] [schema.]tabela`. Identificador sem aspas é dobrado para minúsculo (regra PostgreSQL); entre aspas preserva caixa; schema padrão `public`. `metadata = {schema, name, origin: "migration"}`; `language = "sql"`; evidência no trecho `CREATE TABLE` da migration. Colunas, constraints e relacionamentos não são extraídos nesta fatia.
+### 4.5 Config allowlist e URLs externas
 
-### 4.5 Fora da F2a
+- **Allowlist estreita:** somente chaves cujo segmento final (após o último `.`) normalizado (minúsculas, sem `-`/`_`) **termina** em `baseurl` ou `baseuri` (ex.: `payments.base-url`, `payments.baseUrl`, `payments.base_uri`, `mp.api-base-url`). Outras chaves são descartadas ainda na leitura e nunca aparecem em logs, fatos ou diagnósticos. `.env` não é lido.
+- **Leitura:** `application.properties` (pares `chave=valor`/`chave: valor`) e `application*.yml`/`yaml` de topo de `src/main/resources` em YAML de mapeamento escalar simples (comentários `#`/`---`, pares aninhados por indentação; listas/placeholders `${...}` ignorados); teto 1 MiB; UTF-8; symlink ignorado. Arquivos são lidos em ordem lexical e chaves duplicadas usam a última ocorrência.
+- **Sanitização:** URL base aceita somente `http`/`https`; rejeita userinfo, query, fragment e host ausente; normaliza esquema/host minúsculos, porta padrão omitida, path com barras colapsadas e sem barra final; guarda `origem + path`. A evidência (`sourceType = config`) acompanha o nó/aresta externa e aponta a linha do valor (sem copiar o valor para diagnósticos). Unit/segurança: valores de chave fora da allowlist ou URL com query/userinfo/fragment nunca aparecem no JSON.
 
-Resolução de chamadas e heurísticas Lombok/Spring Data/assinaturas externas/logging, `reads`/`writes`, `calls_external`, async/config allowlist (F2b); correlação, modelo canônico, fluxos, cobertura e persistência (F2c); API de consulta (F2d); worker TypeScript/React (F5). O contrato `facts v0` aceita apenas evolução aditiva compatível; quebra exige nova versão e ADR.
+### 4.6 Fora da F2b
+
+Correlação, modelo canônico, `Coverage` do modelo, fluxos DAG, persistência/PostgreSQL e API (F2c/F2d); worker TypeScript/React, `renders`/`http_calls` e vínculo cross-stack (F5); regras (F6); IA (F7); UI (F4). O contrato `facts v0` aceita evolução aditiva compatível; quebra exige nova versão e ADR. A avaliação da ressalva do ADR-0012 está na [análise F2b](../analises/2026-12-19-cobertura-f2b.md).
 
 ## 5. Segurança e limites
 
-O worker trata o snapshot como dado não confiável: não faz rede, não lê `.env`/segredos, não executa código do projeto, rejeita DTD/XXE no POM, escapa o JSON pelo Jackson, ignora symlinks e limita tamanho por arquivo. Mensagens de diagnóstico e `hint` são sanitizadas (controles removidos, limites de caracteres) e nunca incluem blocos de código; nenhum trecho de arquivo é copiado para logs. O threat model completo está em [seguranca.md](../qualidade/seguranca.md).
+O snapshot é dado não confiável: o worker não faz rede, não executa código/build do projeto, não lê `.env`/segredos, rejeita DTD/XXE no POM, mascara SQL, ignora symlinks e limita texto a 1 MiB. O SymbolSolver usa somente fontes do snapshot + JRE (sem jars do projeto). Config só entra pela allowlist de URL base; valores fora da allowlist são descartados antes de qualquer emissão; URLs externas perdem userinfo/query/fragment e configurações com query/userinfo/fragment são rejeitadas; `hints` de diagnóstico nunca incluem literais/argumentos de chamada. Nenhum trecho de código é copiado para logs ou para o repositório; o threat model completo está em [seguranca.md](../qualidade/seguranca.md).
 
 ## 6. Testes críticos
 
-O gate roda `cd workers/java && ./mvnw verify` (JUnit 5 + JaCoCo ≥ 75% de linhas) e o smoke do fat jar em fixture via `scripts/check-worker-java.sh`. Fixtures sintéticos versionados ficam em `workers/java/src/test/resources/fixtures/`.
+O gate roda `cd workers/java && ./mvnw verify` (JUnit 5 + JaCoCo ≥ 75% de linhas) e o smoke do fat jar via `scripts/check-worker-java.sh`. Fixtures sintéticos versionados ficam em `workers/java/src/test/resources/fixtures/`; a Editalux local é usada apenas em verificação manual read-only com agregados.
 
-- `FactsExtractorTest`: schema `facts v0`, determinismo byte-a-byte, módulo, tipos/estereótipos/funções, endpoints/`handled_by`, tabelas mascaradas, `maps_to` direto/inferido, hierarquia, DI resolvida/não resolvida, evidências/ordenação.
-- `NegativeExtractionTest`: path/método dinâmico, conflito de métodos, entidade sem tabela/nome dinâmico, parse error, tipos ambíguos/externos → diagnóstico ou `unresolved`, nunca endpoint/aresta inventados.
-- `PomAndXmlSafetyTest`: POM ausente, DTD/entidade externa rejeitada sem vazamento, POM malformado e fonte ausente.
-- `SecurityLimitsTest`: arquivo grande, UTF-8 inválido, symlink, migration grande/symlink, mascaramento SQL e identificadores.
-- `WorkerCliTest`: códigos de saída, escrita atômica/sem temporário, preservação do output em falha, determinismo.
-- `SchemaValidatorTest`, `CollectorAndUtilitiesTest`, `ExtractSupportTest`: validador do schema (positivo/negativo) e utilitários de chave/span/sanitização/path.
+- `FactsExtractorTest`, `NegativeExtractionTest`, `PomAndXmlSafetyTest`, `SecurityLimitsTest`, `WorkerCliTest`: contrato `facts v0`/`coverage`, determinismo, extração estrutural F2a, casos negativos, XML/SQL/symlink/limites e CLI.
+- `ResolutionDemoTest`: fixture `resolution-demo` cobrindo as sete heurísticas, ambiguidade/`unresolved`, `reads`/`writes`, clientes HTTP/Feign (literal, config allowlist, dinâmico), `@Async`, evidência code/config, cobertura e segredos fora do JSON.
+- `ConfigAndExternalUrlsTest`: allowlist YAML/properties, sanitização/rejeição de URLs, limites/symlink/UTF-8 de config e métricas do `CoverageTracker`.
+- `SchemaValidatorTest` e `ExtractSupportTest`: validação negativa/positiva do schema incluindo `coverage`, e utilitários de chave/span/sanitização/path.
