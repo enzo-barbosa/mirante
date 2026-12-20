@@ -25,16 +25,16 @@ Java 21 · Spring Boot 4.2 · Maven Wrapper · React 19 · Vite 6 · TypeScript 
 Requisitos: Java 21, Node 24 e Docker com Compose (para o banco local).
 
 ```bash
-./scripts/gate-local.sh                 # gate local: contratos, docs, backend, worker Java, frontend (mesmos checks do CI)
+./scripts/gate-local.sh                 # gate local: contratos, docs, backend (Testcontainers/Docker), worker Java, frontend
 
-docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (opcional nesta fase)
+docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (necessário para rodar o backend)
 docker compose --profile tools up -d pgadmin   # opcional: http://localhost:5050
 
-cd backend && ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health)
+cd backend && ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health; storage em ./data)
 cd frontend && npm install && npm run dev      # SPA em http://localhost:5174
 ```
 
-Copie `.env.example` para `.env` apenas se precisar mudar portas ou credenciais locais; `.env` não é versionado.
+Copie `.env.example` para `.env` apenas se precisar mudar portas ou credenciais locais; `.env` não é versionado. Se mudar as credenciais do Compose, exporte também `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` para o backend; `APP_STORAGE_ROOT` muda o volume local (default `./data`). Os testes de integração do backend usam Testcontainers `postgres:17-alpine` e exigem Docker daemon.
 
 ## Documentação
 
