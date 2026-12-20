@@ -34,6 +34,8 @@ cd backend && ./mvnw spring-boot:run    # API em http://localhost:8080 (health e
 cd frontend && npm install && npm run dev      # SPA em http://localhost:5174
 ```
 
+A API HTTP de consulta do modelo (F2d) é local/dev e **sem autenticação até a F3**: `GET /api/runs/{runId}`, `/overview`, `/node?key=`, `/neighbors?key=`, `/flows`, `/flows/detail?key=`, `/search?q=`, `/evidence/{id}/snippet` e `/findings`; contrato, limites e erros em [docs/arquitetura/persistencia.md](docs/arquitetura/persistencia.md).
+
 Copie `.env.example` para `.env` apenas se precisar mudar portas ou credenciais locais; `.env` não é versionado. Se mudar as credenciais do Compose, exporte também `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` para o backend; `APP_STORAGE_ROOT` muda o volume local (default `./data`). Os testes de integração do backend usam Testcontainers `postgres:17-alpine` e exigem Docker daemon.
 
 ## Documentação

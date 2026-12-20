@@ -1,24 +1,24 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-19
-revisar_quando: mudar schema/migração, armazenamento, publicação, rollback, versões do run ou a divisão JPA/JdbcClient
+atualizado: 2026-12-20
+revisar_quando: mudar schema/migração, armazenamento, publicação, rollback, versões do run, contrato HTTP/limites/erros da API de consulta ou a divisão JPA/JdbcClient
 ---
 
-# Arquitetura — Persistência e publicação
+# Arquitetura — Persistência, publicação e API de consulta
 
-Dono do contrato de **persistência PostgreSQL 17 + volume, publicação atômica e rollback**. A decisão e alternativas estão em [ADR-0005](../adr/0005-persistencia-e-consulta.md) e [ADR-0004](../adr/0004-modelo-arquitetural-e-evidencia.md); a transformação em modelo em [correlacao.md](correlacao.md); a semântica do modelo em [modelo-arquitetural.md](modelo-arquitetural.md). Forma executável: migração [`V1__baseline.sql`](../../backend/src/main/resources/db/migration/V1__baseline.sql) e entidades/JPA + SQL do backend. Status em [estado.md](../estado.md).
+Dono do contrato de **persistência PostgreSQL 17 + volume, publicação atômica, rollback e API HTTP local de consulta**. A decisão e alternativas estão em [ADR-0005](../adr/0005-persistencia-e-consulta.md) e [ADR-0004](../adr/0004-modelo-arquitetural-e-evidencia.md); a transformação em modelo em [correlacao.md](correlacao.md); a semântica do modelo em [modelo-arquitetural.md](modelo-arquitetural.md). Forma executável: migração [`V1__baseline.sql`](../../backend/src/main/resources/db/migration/V1__baseline.sql), entidades/JPA, SQL do backend e `com.mirante.api`. Status em [estado.md](../estado.md).
 
 ## 1. Fronteira
 
-PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em volume local com caminho relativo. Fatos brutos **não** entram como linhas de modelo no banco: ficam em `runs/<runId>/facts/*.json` e seus metadados em `analysis_artifact`. Em F2c não há API HTTP de consulta, autenticação, ingestão nem fila (F2d/F3); `ModelQueryRepository` é a base SQL usada pelos testes/consultas internas.
+PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em volume local com caminho relativo. Fatos brutos **não** entram como linhas de modelo no banco: ficam em `runs/<runId>/facts/*.json` e seus metadados em `analysis_artifact`. Em F2d existe a API HTTP local de consulta descrita na §7, **sem autenticação/ownership até a F3**; não há ingestão nem fila (F3). `ModelQueryRepository` atende consultas internas/testes; a API usa `ApiQueryRepository`.
 
 ## 2. Configuração
 
 - **Banco:** `spring.datasource.url/username/password` via `SPRING_DATASOURCE_*` (default local `jdbc:postgresql://localhost:5435/mirante`, `mirante`/`mirante`, coerente com o Compose de desenvolvimento); `spring.jpa.open-in-view=false`; `spring.jpa.hibernate.ddl-auto=validate`; Flyway habilitado.
 - **Volume:** `app.storage.root` via `APP_STORAGE_ROOT` (default `./data`, ignorado pelo git). Testes usam `@TempDir`/diretório temporário.
 - **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
-- **JaCoCo:** `verify` do backend exige ≥70% de linhas (meta inicial F2), no gate e CI.
+- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2) e ≥60% no pacote `com.mirante.api` (F2d), no gate e CI.
 
 ## 3. Esquema (migração `V1__baseline.sql`)
 
@@ -27,7 +27,7 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Metadados JPA:** `app_user(id, email unique, display_name, created_at)`; `project(id, owner_id→app_user cascade, name, created_at)`; `snapshot(id, project_id→project cascade, source_type zip|github, source_ref, content_ref, content_hash, status pending|ready|failed, root_path, timestamps)`; `analysis_run(id, snapshot_id→snapshot cascade, status queued|running|succeeded|failed, stage, progress 0..100, versions jsonb, summary jsonb, error_code, error_message, timestamps)`.
 - **Artefato:** `analysis_artifact(id, run_id→run cascade, kind, producer_id, producer_version, schema_version, rel_path, sha256 varchar(64), size_bytes, created_at, UNIQUE(run_id,kind,producer_id,producer_version,rel_path))`.
 - **Modelo:** `evidence(id identity, run_id, evidence_key, path, start/end line/col, source_type, producer_type, producer_id, producer_version, note, UNIQUE(run_id,evidence_key))`; `node(id identity, run_id, node_key, kind, name, qualified_name, language, module_key, parent_id→node, layer, derivation, confidence, metadata jsonb, search_text, UNIQUE(run_id,node_key))`; `edge(id, run_id, edge_key, kind, from_node_id→node, to_node_id→node, discriminator, derivation, confidence, heuristic_id, heuristic_version, attributes jsonb, UNIQUE(run_id,edge_key), UNIQUE(run_id,from,to,kind,discriminator), CHECK inferred exige confidence/heurística)`; `node_evidence(node_id,evidence_id)`; `edge_evidence(edge_id,evidence_id)`.
-- **Fluxos e achados:** `flow(id, run_id, flow_key, entry_node_id→node, scope backend|e2e, builder_version, truncated, UNIQUE(run_id,flow_key))`; `flow_step(id, flow_id, step_key, parent_step_id, node_id, via_edge_id, depth, branch_index, is_primary, cycle_target_step_id, UNIQUE(flow_id,step_key))`; tabelas `finding`, `finding_anchor`, `finding_evidence` criadas para F6 (vazias em F2c); `diagnostic(id, run_id, code, severity, message, producer_id, producer_version, path, posições, details jsonb)`; `coverage(run_id PK, metrics jsonb)`.
+- **Fluxos e achados:** `flow(id, run_id, flow_key, entry_node_id→node, scope backend|e2e, builder_version, truncated, UNIQUE(run_id,flow_key))`; `flow_step(id, flow_id, step_key, parent_step_id, node_id, via_edge_id, depth, branch_index, is_primary, cycle_target_step_id, UNIQUE(flow_id,step_key))`; tabelas `finding`, `finding_anchor`, `finding_evidence` criadas para F6 (vazias até F6); `diagnostic(id, run_id, code, severity, message, producer_id, producer_version, path, posições, details jsonb)`; `coverage(run_id PK, metrics jsonb)`.
 - **Índices:** por `(run_id,kind)` em nós/arestas, `(run_id,module_key)`, `parent_id`, `(from_node_id,kind)`, `(to_node_id,kind)`, `(run_id,path)` em evidência, `flow_step(flow_id|node_id|parent)`, `diagnostic(run_id,code)`, `finding(run_id,category,rule_id)`; **GIN `pg_trgm`** em `node.search_text` (nome + qualifiedName + key em minúsculas).
 - **Cascata:** excluir projeto remove snapshots, runs, artefatos/artefato-metadados, modelo, fluxos, diagnósticos e cobertura no banco (testado); arquivos órfãos do volume são limpos pela aplicação/job de F3.
 
@@ -35,7 +35,8 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 
 - **JPA/Hibernate:** entidades `AppUser`, `Project`, `Snapshot`, `AnalysisRun`, `AnalysisArtifact`, `Coverage` + `JpaRepository` correspondentes; `ddl-auto=validate` confere o mapeamento contra a migração.
 - **`JdbcClient` (`ModelGraphWriter`):** inserção em lote/linha do modelo com SQL explícito e `RETURNING id` para mapear IDs surrogate de evidências/nós/arestas/fluxos/passos; nós recebem `parent_id` após a inserção; passos recebem `parent_step_id`/`cycle_target_step_id` após a inserção; JSONB via `CAST(:param AS jsonb)`; `search_text` preenchido na inserção. `findings` não vazio é rejeitado até F6.
-- **`ModelQueryRepository`:** consultas explícitas de contagem, nó+parentKey, `edgeKinds`, `flowKeys`, `flowSteps`, cobertura e busca em `search_text` (`ILIKE` com escape) — base para F2d.
+- **`ModelQueryRepository`:** consultas explícitas de contagem, nó+parentKey, `edgeKinds`, `flowKeys`, `flowSteps`, cobertura e busca em `search_text` (`ILIKE` com escape) — base interna e dos testes.
+- **`ApiQueryRepository` (F2d):** SQL somente leitura da API para resumo/cobertura, módulos/agregados, nó+evidências, vizinhança com direção/kind/limite e junções de evidência, fluxos/passos com resumos, busca `ILIKE` escapada com `LIMIT` e evidência/`snapshot.root_path` para o trecho.
 - JPA e `JdbcClient` participam da **mesma transação** de publicação (teste de rollback cobre os dois).
 
 ## 5. Volume e artefatos
@@ -52,9 +53,34 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 4. `versions` gravadas: `{modelVersion:"v0", adapters:{<workerId>:<workerVersion>}, correlationVersion:"1", flowBuilderVersion:"1", rulesetVersion:null}` (JSONB; `rulesetVersion` ausente/nulo até F6). `summary`: `{modelVersion, nodes, edges, flows, flowSteps, truncatedFlows, evidence, diagnostics, findings}`.
 5. Códigos de erro de run: `FACTS_INVALID`, `CORRELATION_INVALID_REFERENCE`, `ARTIFACT_TOO_LARGE`, `ARTIFACT_INVALID`, `ARTIFACT_EXISTS`, `ARTIFACT_WRITE_FAILED`, `PUBLICATION_FAILED`, `PIPELINE_FAILED`, `RUN_NOT_FOUND`, `RUN_NOT_RUNNABLE`; `FLOW_TRUNCATED` é diagnóstico (não falha o run).
 
-## 7. Testes críticos
+## 7. API HTTP de consulta (F2d)
+
+Superfície local/dev em `/api/runs/{runId}`, somente `GET`, **sem autenticação/ownership até a F3** — não deve ser exposta em deploy antes disso; a F3 adiciona login, filtro de dono e 404 de terceiro. Só runs `succeeded` são legíveis: `runId` ausente → 404 `RUN_NOT_FOUND`; existente em `queued`/`running`/`failed` → 409 `RUN_NOT_SUCCEEDED`. Chaves de nó/fluxo e `q` vão sempre em query string (codificadas para URL), pois contêm `/`, `#` e outros caracteres; o caminho usa apenas UUIDs e `{evidenceId}`.
+
+| Rota (`GET /api/runs/{runId}`…) | Contrato |
+|---|---|
+| `/` (raiz) | `runId`, `status`, `stage`, `progress`, `versions`, `summary` e `coverage.metrics`. |
+| `/overview` | `modules[]` (`key`, `name`, `qualifiedName` de nós `kind=module`; `totals`, `byKind` e `byLayer` contando nós cujo `module_key` é a chave do módulo), mais `totals`, `byKind` e `byLayer` globais de todos os nós do run (incluem `module` e nós sem módulo). `totals`: `nodes`, `types`, `functions`, `endpoints`, `tables`, `externalServices`, `unresolved`; `byLayer` usa `unknown` se `layer` for nulo. |
+| `/node?key=<nodeKey>` | Nó (`key`, `kind`, `name`, `qualifiedName`, `language`, `moduleKey`, `parentKey`, `layer`, `derivation`, `confidence`, `metadata`) + `evidence[]` resolvida e ordenada por `id` (`id`, `path`, `startLine`, `startCol`, `endLine`, `endCol`, `sourceType`, `producerType`, `producerId`, `producerVersion`, `note`). Ausente → 404 `NODE_NOT_FOUND`. |
+| `/neighbors?key=<nodeKey>&direction=both&kind=<kind>&limit=50` | `direction` aceita `both` (padrão), `out` ou `in`; `kind` é opcional; `limit` 1..200. Resposta `nodeKey`, `direction`, `kind`, `limit`, `truncated`, `items[]` (`direction`, `neighbor` `{key,kind,name,qualifiedName,layer}`, `edge` `{key,kind,fromKey,toKey,discriminator,derivation,confidence,heuristicId,heuristicVersion,attributes,evidenceIds}`). Ordena por `edge.key`; `both` traz cada aresta de saída/entrada uma vez (autolaço só como `out`); busca `limit+1` para `truncated`. Nó ausente → 404 `NODE_NOT_FOUND`. |
+| `/flows` | `total` e `items[]` ordenados por `key` (`key`, `entryNodeKey`, `scope`, `builderVersion`, `truncated`, `stepCount`, `entryNode` resumido). |
+| `/flows/detail?key=<flowKey>` | `key`, `entryNodeKey`, `scope`, `builderVersion`, `truncated`, `stepCount`, `entryNode` e `steps[]` na ordem persistida (`stepKey`, `parentStepKey`, `nodeKey`, `viaEdgeKey`, `depth`, `branchIndex`, `isPrimary`, `cycleTargetStepKey`, `node` resumido, `viaEdge` `{key,kind,fromKey,toKey,discriminator,derivation}` ou nulo na raiz). Ausente → 404 `FLOW_NOT_FOUND`. |
+| `/search?q=<termo>&limit=20` | `q` sofre trim e exige 2..100 caracteres; `limit` 1..100; `ILIKE` escapado (`%`, `_`, `\`) em `node.search_text` (GIN `pg_trgm`), ordenação estável `name, node_key`, `limit+1` para `truncated`; resposta `q`, `limit`, `truncated`, `items[]` com resumo de nó. |
+| `/evidence/{evidenceId}/snippet?contextLines=3&maxLines=80` | `evidenceId` é a chave `ev-…`; `contextLines` 0..20, `maxLines` 1..200. Resposta `evidenceId`, `path`, span `startLine`/`startCol`/`endLine`/`endCol`, `contextLines`, `maxLines`, `fromLine`, `toLine`, `truncated`, `lines[]` (`line`, `text` puro). Janela = span ± contexto; se exceder `maxLines`, começa em `startLine` e corta o fim com `truncated=true`. Soma dos textos ≤ 64 KiB em UTF-8, cortando em fronteira de code point com `truncated=true`. Evidência ausente → 404 `EVIDENCE_NOT_FOUND`; fonte indisponível → 404 `EVIDENCE_SOURCE_NOT_FOUND`. |
+| `/findings` | `total: 0`, `items: []` até F6. |
+
+**Erros:** envelope `{"error":{"code":"...","message":"..."}}`; `INVALID_PARAMETER` 400 (UUID, limites, `q`, direção, kind ou parâmetro obrigatório inválidos), `RUN_NOT_FOUND`/`NODE_NOT_FOUND`/`FLOW_NOT_FOUND`/`EVIDENCE_NOT_FOUND`/`EVIDENCE_SOURCE_NOT_FOUND` 404, `RUN_NOT_SUCCEEDED` 409, `INTERNAL_ERROR` 500. Resposta e log de erro não carregam stack trace, SQL, trecho de fonte, caminho absoluto nem segredo.
+
+**Segurança do trecho:** `EvidenceSnippetService` lê somente sob `app.storage.root`: valida `snapshot.root_path` e `evidence.path` como relativos (rejeita vazio, absoluto, `\`, `.`, `..` e segmento vazio), resolve o caminho real (`toRealPath`) e exige que o diretório do snapshot e o arquivo estejam canonicamente dentro do root/snapshot (symlink que escape é rejeitado). Exige arquivo regular ≤ 1 MiB, decodifica UTF-8 estrito e devolve texto puro como dado JSON (sem HTML). Ausência, caminho inválido/fora, arquivo grande ou UTF-8 inválido viram o mesmo 404 genérico `EVIDENCE_SOURCE_NOT_FOUND`, sem revelar caminho ou conteúdo.
+
+**Implementação:** `com.mirante.api` (`ApiQueryController`, `ApiQueryService`, `EvidenceSnippetService`, `ApiQueryRepository`, `ApiExceptionHandler` e DTOs) com SQL somente leitura sobre as tabelas da F2c; sem novas dependências, schema ou migração.
+
+## 8. Testes críticos
 
 - `PersistenceIntegrationTest` (Testcontainers `postgres:17-alpine`): Flyway em banco vazio + `validate`; pipeline fixture → run succeeded/versões/summary/artefato com sha256/tamanho; contagens e conteúdo em SQL de evidência/nós/arestas/junções/fluxos/passos/diagnósticos/cobertura; busca `pg_trgm`; fatos inválidos/JSON inválido/artefato existente/dados nulos → run failed sem modelo; rollback no meio da gravação (aresta duplicada) sem linhas parciais + run failed `PUBLICATION_FAILED`; cascata ao excluir projeto.
+- `ApiIntegrationTest`: servidor HTTP real (`RANDOM_PORT`) + PostgreSQL Testcontainers/Flyway + snapshot sintético; todos os endpoints, filtros/limites/truncamento, busca com escape, snippet e casos negativos (UUID/parâmetros, run ausente/não `succeeded`, nó/fluxo/evidência ausentes, caminho `../`/absoluto, UTF-8 inválido, >1 MiB, snapshot root inválido), envelope sem vazamento.
+- `EvidenceSnippetServiceTest`: janela/contexto, `maxLines`, teto de 64 KiB em code point, path traversal/absoluto/`\`, symlink para fora do snapshot/root, arquivo ausente/diretório/>1 MiB/UTF-8 inválido, span fora do arquivo e snapshot root ausente.
+- `ApiExceptionHandlerTest`: catálogo 400/409/500 e sanitização do erro inesperado.
 - `ArtifactStorageTest`: escrita atômica, hash/tamanho/caminho, não sobrescrita, deleção, segmentos e paths inválidos.
 - `AnalysisPipelineServiceTest`: falha de publicação limpa artefato e retorna erro; exceção inesperada marca `PIPELINE_FAILED`; entradas nulas/JSON inválido/artefato existente.
-- `MiranteApplicationTests`/`HealthSmokeTest`: contexto sobe com Flyway/validate/Testcontainers e health sem detalhes; `FactsSchemaFilesTest`/`ModelSchemaFilesTest`/`SchemaCheck` cobrem contratos.
+- `MiranteApplicationTests`/`HealthSmokeTest`: contexto sobe com Flyway/validate/Testcontainers e health sem detalhes; `FactsSchemaFilesTest`/`ModelSchemaFilesTest`/`SchemaCheck` cobrem contratos; JaCoCo exige ≥70% do backend e ≥60% do pacote `com.mirante.api`.

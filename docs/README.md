@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: documentacao
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: um documento dono nascer, morrer ou um fato mudar de dono
 ---
 
@@ -23,7 +23,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Contrato semântico do modelo: nós, relações, fluxos, achados, evidência, derivação, confiança, versão | [arquitetura/modelo-arquitetural.md](arquitetura/modelo-arquitetural.md) + [contracts/schemas/model/v0/](../contracts/schemas/model/v0/) | demais docs citam o contrato, não o redefinem |
 | Extração, resolução e cobertura do worker Java/Spring: layout, limites, chaves, fatos v0, heurísticas, chamadas/externos, cobertura e diagnósticos | [arquitetura/analisadores.md](arquitetura/analisadores.md) + [`facts` v0](../contracts/schemas/facts/v0/facts.schema.json) | estado (status), modelo (semântica do modelo), testes (gate) |
 | Correlação `facts v0 → modelo v0` (evidências, layers, interface dispatch, cobertura agregada) e fluxos backend (algoritmo/orçamentos) | [arquitetura/correlacao.md](arquitetura/correlacao.md) | modelo (semântica do modelo), analisadores (fatos), persistência (schema) |
-| Persistência PostgreSQL/volume, DDL/Flyway, JPA × JdbcClient, publicação atômica/rollback, versões e consultas SQL | [arquitetura/persistencia.md](arquitetura/persistencia.md) | ADR-0005 (decisão), correlação (modelo), estado (status) |
+| Persistência PostgreSQL/volume, DDL/Flyway, JPA × JdbcClient, publicação atômica/rollback, versões, consultas SQL e API HTTP de consulta (rotas, filtros, limites, erros, snippet seguro) | [arquitetura/persistencia.md](arquitetura/persistencia.md) | ADR-0005 (decisão), correlação (modelo), estado (status) |
 | Estratégia de testes, corpus-ouro, fixtures, camadas de verificação e gate local | [qualidade/testes.md](qualidade/testes.md) | roadmap (só critérios de saída) |
 | Threat model, segredos, código não confiável, guardrails de segurança e checklist | [qualidade/seguranca.md](qualidade/seguranca.md) | agentes (só aponta) |
 | Linha de base de operação: log estruturado, request id, health | [qualidade/observabilidade.md](qualidade/observabilidade.md) | visao-geral (só aponta) |
