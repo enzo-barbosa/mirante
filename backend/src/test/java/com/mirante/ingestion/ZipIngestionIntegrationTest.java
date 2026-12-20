@@ -100,13 +100,13 @@ class ZipIngestionIntegrationTest {
     assertThat(Files.readAllBytes(staging)).isEqualTo(zip);
     assertThat(storage.snapshotDirectory(snapshotId)).doesNotExist();
 
-    ZipArchiveExtractor.ExtractionResult result = ingestion.ingest(snapshotId, runId);
+    ArchiveExtractionResult result = ingestion.ingest(snapshotId, runId);
 
     assertThat(result.files()).isEqualTo(2);
     assertThat(result.extractedBytes())
         .isEqualTo("<project/>".length() + "class App {}".length());
     assertThat(result.diagnostics())
-        .extracting(ZipArchiveExtractor.Diagnostic::code)
+        .extracting(ArchiveDiagnostic::code)
         .containsExactlyInAnyOrder("NESTED_ARCHIVE_IGNORED", "FILE_TOO_LARGE");
     assertThat(snapshots.findById(snapshotId).orElseThrow().status).isEqualTo("ready");
     assertThat(runs.findById(runId).orElseThrow().status).isEqualTo("queued");

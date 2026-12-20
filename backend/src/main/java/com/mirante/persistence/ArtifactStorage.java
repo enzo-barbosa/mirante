@@ -113,8 +113,7 @@ public class ArtifactStorage {
   public void deleteDataDirectories(Collection<UUID> snapshotIds, Collection<UUID> runIds) {
     for (UUID snapshotId : snapshotIds) {
       deleteTree(snapshotDirectory(snapshotId));
-      deleteTree(ingestionStagingFile(snapshotId, ".zip"));
-      deleteTree(ingestionStagingFile(snapshotId, ".extract"));
+      deleteIngestionStaging(snapshotId);
     }
     for (UUID runId : runIds) {
       deleteTree(root().resolve("runs").resolve(runId.toString()));
@@ -129,12 +128,17 @@ public class ArtifactStorage {
     return ingestionStagingFile(snapshotId, ".zip");
   }
 
+  public Path githubTarballStagingFile(UUID snapshotId) {
+    return ingestionStagingFile(snapshotId, ".tar.gz");
+  }
+
   public Path extractionStagingDirectory(UUID snapshotId) {
     return ingestionStagingFile(snapshotId, ".extract");
   }
 
   public void deleteIngestionStaging(UUID snapshotId) {
     deleteTree(zipStagingFile(snapshotId));
+    deleteTree(githubTarballStagingFile(snapshotId));
     deleteTree(extractionStagingDirectory(snapshotId));
   }
 

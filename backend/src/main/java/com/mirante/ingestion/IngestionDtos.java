@@ -8,4 +8,6 @@ public final class IngestionDtos {
   private IngestionDtos() {}
 
   public record SubmissionView(UUID snapshotId, UUID runId, String status) {}
+
+  public record GitHubUrlRequest(String url) {}
 }

@@ -26,7 +26,7 @@ public class Snapshot {
   @Column(name = "content_ref", nullable = false, columnDefinition = "text")
   public String contentRef;
 
-  @Column(name = "content_hash", nullable = false, columnDefinition = "text")
+  @Column(name = "content_hash", columnDefinition = "text")
   public String contentHash;
 
   @Column(name = "status", nullable = false, columnDefinition = "text")

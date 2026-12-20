@@ -30,10 +30,15 @@ app:
   ingestion:
     limits:
       max-zip-bytes: 10485760
+      max-tarball-bytes: 20971520
       max-extracted-bytes: 52428800
       max-files: 10000
       max-file-bytes: 2097152
       max-compression-ratio: 100
+    github:
+      connect-timeout: 5s
+      request-timeout: 30s
+      max-redirects: 3
 
 server:
   port: ${SERVER_PORT:8080}

@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +15,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 /** Executa a ingestão de um snapshot ZIP pending, publica snapshot ready ou failed e diagnósticos. */
 @Service
@@ -26,30 +24,30 @@ public class SnapshotIngestionService {
 
   private final SnapshotRepository snapshots;
   private final JdbcClient jdbc;
-  private final ObjectMapper objectMapper;
   private final TransactionTemplate transactions;
   private final ArtifactStorage storage;
   private final IngestionProperties properties;
   private final ZipArchiveExtractor extractor;
+  private final IngestionDiagnosticWriter diagnosticWriter;
 
   public SnapshotIngestionService(
       SnapshotRepository snapshots,
       JdbcClient jdbc,
-      ObjectMapper objectMapper,
       PlatformTransactionManager transactionManager,
       ArtifactStorage storage,
       IngestionProperties properties,
-      ZipArchiveExtractor extractor) {
+      ZipArchiveExtractor extractor,
+      IngestionDiagnosticWriter diagnosticWriter) {
     this.snapshots = snapshots;
     this.jdbc = jdbc;
-    this.objectMapper = objectMapper;
     this.transactions = new TransactionTemplate(transactionManager);
     this.storage = storage;
     this.properties = properties;
     this.extractor = extractor;
+    this.diagnosticWriter = diagnosticWriter;
   }
 
-  public ZipArchiveExtractor.ExtractionResult ingest(UUID snapshotId, UUID runId) {
+  public ArchiveExtractionResult ingest(UUID snapshotId, UUID runId) {
     if (snapshotId == null || runId == null) {
       throw new IngestionException("INGESTION_FAILED", "Snapshot ou run ausente");
     }
@@ -80,7 +78,7 @@ public class SnapshotIngestionService {
         storage.deleteTree(staging);
       }
       Files.createDirectories(staging);
-      ZipArchiveExtractor.ExtractionResult result = extractor.extract(zip, staging, properties);
+      ArchiveExtractionResult result = extractor.extract(zip, staging, properties);
       storage.promoteExtraction(snapshotId, staging);
       try {
         transactions.executeWithoutResult(
@@ -95,7 +93,7 @@ public class SnapshotIngestionService {
               current.status = "ready";
               current.updatedAt = Instant.now();
               snapshots.save(current);
-              writeDiagnostics(runId, result);
+              diagnosticWriter.write(runId, result.diagnostics());
             });
       } catch (RuntimeException e) {
         deleteSnapshotQuietly(snapshotId);
@@ -126,32 +124,6 @@ public class SnapshotIngestionService {
       if (size == 0) throw new IngestionException("ZIP_INVALID", "ZIP inválido ou vazio");
     } catch (IOException e) {
       throw new IngestionException("ZIP_INVALID", "ZIP inválido ou ausente");
-    }
-  }
-
-  private void writeDiagnostics(UUID runId, ZipArchiveExtractor.ExtractionResult result) {
-    for (ZipArchiveExtractor.Diagnostic diagnostic : result.diagnostics()) {
-      String detailsJson;
-      try {
-        Map<String, Object> details =
-            diagnostic.details() == null ? Map.of() : diagnostic.details();
-        detailsJson = objectMapper.writeValueAsString(details);
-      } catch (RuntimeException e) {
-        throw new IngestionException("INGESTION_FAILED", "Falha ao serializar diagnóstico");
-      }
-      jdbc.sql(
-              """
-              INSERT INTO diagnostic (run_id, code, severity, message, producer_id,
-                producer_version, path, details)
-              VALUES (:runId, :code, 'warning', :message, 'ingestion', '1', :path,
-                CAST(:details AS jsonb))
-              """)
-          .param("runId", runId)
-          .param("code", diagnostic.code())
-          .param("message", diagnostic.message())
-          .param("path", diagnostic.path())
-          .param("details", detailsJson)
-          .update();
     }
   }
 
