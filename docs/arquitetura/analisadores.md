@@ -1,13 +1,13 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: um extrator, chave, heurística, limite, diagnóstico, métrica de cobertura ou campo de fatos mudar; nova versão de schema ou de worker
 ---
 
-# Arquitetura — Analisadores (worker Java/Spring)
+# Arquitetura — Analisadores (workers Java/Spring e TypeScript/React)
 
-Dono único do **contrato de extração/resolução do worker Java/Spring** e da emissão de **fatos**. A forma executável é o JSON Schema [`contracts/schemas/facts/v0/facts.schema.json`](../../contracts/schemas/facts/v0/facts.schema.json); se doc e schema divergirem, o schema vence e este doc é corrigido. A semântica do modelo canônico, das relações e dos fluxos mora em [modelo-arquitetural.md](modelo-arquitetural.md); a decisão de parser e a ressalva de cobertura, em [ADR-0012](../adr/0012-parser-java-e-contrato-de-fatos.md) e na [análise de cobertura F2b](../analises/2026-12-19-cobertura-f2b.md). Status de implementação só em [estado.md](../estado.md).
+Dono único dos contratos de **extração/resolução dos workers Java/Spring (F2, §1–§6) e TypeScript/React (F5a, §7)** e da emissão de **fatos**. A forma executável é o JSON Schema [`contracts/schemas/facts/v0/facts.schema.json`](../../contracts/schemas/facts/v0/facts.schema.json); se doc e schema divergirem, o schema vence e este doc é corrigido. A semântica do modelo canônico, das relações e dos fluxos mora em [modelo-arquitetural.md](modelo-arquitetural.md); a decisão de parser e a ressalva de cobertura, em [ADR-0012](../adr/0012-parser-java-e-contrato-de-fatos.md) e na [análise de cobertura F2b](../analises/2026-12-19-cobertura-f2b.md). Status de implementação só em [estado.md](../estado.md).
 
 ## 1. Fronteira e entrada
 
@@ -29,7 +29,7 @@ O worker emite um `FactsArtifact` com `factsVersion = "v0"`, `workerId = "java-a
 
 - **Evidência** é embutida no nó/relação (`path` relativo ao snapshot com `/`, sem `..` nem barra inicial; `startLine`/`startCol`/`endLine`/`endCol` 1-based inclusivos; `sourceType` `code`/`migration`/`manifest`/`config`). Código usa spans do JavaParser; tabelas usam o `CREATE TABLE`; módulo usa `<artifactId>`; config allowlist usa a linha do valor.
 - **Derivação:** `direct` (sintaxe/DDL chave, alvo não resolvido, cliente externo sem resolução semântica), `resolved` (resolução semântica determinística direta de tipo/função/construtor) e `inferred` (heurística versionada com `heuristicId`/`heuristicVersion`/`confidence`). Não há `observed_runtime` nem aresta `http_calls` (nasce na correlação).
-- **Relações emitidas pelo worker:** `depends_on` (DI), `extends`, `implements`, `handled_by` (endpoint → handler), `maps_to` (entidade → tabela), `calls` (função → função), `reads`/`writes` (função de repositório → tabela), `calls_external` (função → `external_service` ou `unresolved`). `renders`/`http_calls` são F5/F2c.
+- **Relações emitidas pelo worker:** `depends_on` (DI), `extends`, `implements`, `handled_by` (endpoint → handler), `maps_to` (entidade → tabela), `calls` (função → função), `reads`/`writes` (função de repositório → tabela), `calls_external` (função → `external_service` ou `unresolved`). `renders` é emitida pelo worker TS (F5a, §7); `http_calls` nasce na correlação a partir de `HttpCallFact` (F5b).
 - **Cobertura no worker:** `coverage.metrics` é objeto de inteiros calculados na execução (nunca digitados à mão). A correlação (F2c) agrega esses números, `unresolved` e diagnósticos no `Coverage` do modelo; não há percentuais no artefato.
 
 ### 2.1 Métricas de cobertura (`coverage.metrics`)
@@ -136,7 +136,7 @@ Nó `unresolved` tem `kind = "unresolved"`, `derivation = "direct"`, `metadata =
 
 ### 4.6 Fora da F2b
 
-Correlação, modelo canônico, `Coverage` do modelo, fluxos DAG, persistência/PostgreSQL e API (F2c/F2d); worker TypeScript/React, `renders`/`http_calls` e vínculo cross-stack (F5); regras (F6); IA (F7); UI (F4). O contrato `facts v0` aceita evolução aditiva compatível; quebra exige nova versão e ADR. A avaliação da ressalva do ADR-0012 está na [análise F2b](../analises/2026-12-19-cobertura-f2b.md).
+Correlação, modelo canônico, `Coverage` do modelo, fluxos DAG, persistência/PostgreSQL e API (F2c/F2d); worker TypeScript/React (F5a, §7), correlação multi-fatos, vínculo `httpCalls → endpoint` e fluxos `e2e` (F5b); regras (F6); IA (F7); UI (F4). O contrato `facts v0` aceita evolução aditiva compatível; quebra exige nova versão e ADR. A avaliação da ressalva do ADR-0012 está na [análise F2b](../analises/2026-12-19-cobertura-f2b.md).
 
 ## 5. Segurança e limites
 
@@ -150,3 +150,80 @@ O gate roda `cd workers/java && ./mvnw verify` (JUnit 5 + JaCoCo ≥ 75% de linh
 - `ResolutionDemoTest`: fixture `resolution-demo` cobrindo as sete heurísticas, ambiguidade/`unresolved`, `reads`/`writes`, clientes HTTP/Feign (literal, config allowlist, dinâmico), `@Async`, evidência code/config, cobertura e segredos fora do JSON.
 - `ConfigAndExternalUrlsTest`: allowlist YAML/properties, sanitização/rejeição de URLs, limites/symlink/UTF-8 de config e métricas do `CoverageTracker`.
 - `SchemaValidatorTest` e `ExtractSupportTest`: validação negativa/positiva do schema incluindo `coverage`, e utilitários de chave/span/sanitização/path.
+
+## 7. Worker TypeScript/React (F5a)
+
+O worker TypeScript é um processo Node 24 standalone em `workers/ts/` (pacote próprio, `package-lock.json`, `typescript` **5.7.3** pinado como única dependência de runtime) invocado pelo orquestrador como subprocesso (runner/orquestração multi-fatos entram na F5b). Ele usa o **TypeScript Compiler API como biblioteca**, com o `tsconfig` real do snapshot, e é **source-only**: não executa `tsc`/`npm`/build/script do repositório, não faz rede, não lê `.env`/segredos e não correlaciona. O ambiente sanitizado, timeout, memória e cancelamento são responsabilidade do orquestrador; o worker também limita o que lê por conta própria.
+
+### 7.1 Fronteira, descoberta e segurança
+
+- **CLI:** `node workers/ts/dist/cli.js --root <snapshot> --output <facts.json>` (também `--help`).
+  - Saída `0`: sucesso; stdout vazio; `facts.json` em UTF-8, JSON indentado 2 espaços terminado em `\n`.
+  - Saída `1`: falha operacional (raiz inexistente/não-diretório, falha ao escrever/renomear); mensagem curta em stderr, sem stack trace, sem tocar `--output` existente. A escrita usa temporário no mesmo diretório + `rename` atômico (temporário removido em falha).
+  - Saída `2`: uso inválido (argumento ausente/desconhecido/duplicado/valor faltando); uso em stderr.
+- **Raiz do frontend:** `<snapshot>/frontend/tsconfig.json` quando `frontend/` é diretório real e o arquivo existe (symlink/inválido resulta em `TSCONFIG_INVALID`), senão `<snapshot>/tsconfig.json` (workspace = raiz do snapshot). Sem `tsconfig.json` → fatos sem nós/relações/chamadas e diagnóstico `TSCONFIG_NOT_FOUND` (saída 0). JSON inválido, tsconfig symlink/ilegível ou `frontend/tsconfig.json` inválido → `TSCONFIG_INVALID` e fatos vazios.
+- **`tsconfig` seguro:** JSON lido com `ts.parseConfigFileTextToJson`; `extends` **não** é resolvido (diagnóstico `TSCONFIG_EXTENDS_UNSUPPORTED`, opções locais seguem); `plugins` são ignorados; `baseUrl`, `paths`, `include`, `exclude` e `files` que escapem do workspace (inclusive absolutos/`\`) são rejeitados com `TSCONFIG_PATH_ESCAPE` (paths/aliases inválidos removidos). `compilerOptions`/listas/opções inválidas geram `TSCONFIG_INVALID`; `types`/`typeRoots` são esvaziados, `allowJs`/`checkJs` ficam falsos e `noEmit`/`declaration`/`sourceMap` são forçados.
+- **Descoberta de fontes:** respeita `files`/`include`/`exclude` do `tsconfig` (padrão `**/*` quando não há `files`/`include`), restrita ao workspace, em ordem lexical estável; ignora diretórios `node_modules`, `.git`, `dist`, `build`, `coverage`, arquivos `.d.ts` e testes (`*.test.ts(x)`, `*.spec.ts(x)`, `__tests__`, `__mocks__`), symlinks, não-regulares e arquivos > **1 MiB**; teto de **5.000** arquivos. Symlink encontrado na árvore gera `FRONTEND_FILE_SYMLINK_IGNORED`; arquivo grande `FRONTEND_FILE_TOO_LARGE`; falha/UTF-8 inválido `FRONTEND_FILE_READ_ERROR`; excesso `FRONTEND_FILE_LIMIT_EXCEEDED`. `files` explícito ausente gera `FRONTEND_FILE_READ_ERROR`.
+- **Host de compilação:** só lê arquivos válidos selecionados dentro do workspace e bibliotecas padrão do pacote `typescript` do próprio worker; nega `node_modules`/diretórios ignorados/fora/symlinks e nunca abre `tsconfig`/plugins/pacotes do snapshot. Erros de sintaxe por arquivo (`program.getSyntacticDiagnostics`) viram `FRONTEND_PARSE_ERROR` (até 20 por arquivo) e o arquivo é ignorado na extração; erros semânticos de módulos/tipos externos ausentes (ex.: `react`, `react-router-dom`, `axios`, `@types`) são esperados no source-only e **não** viram diagnósticos nem falham o worker.
+- **Determinismo:** sem relógio/aleatório/rede; nós ordenados por `key`, relações por `key`, `httpCalls` por `(callerKey, httpMethod, url, urlKind, evidência)`, diagnósticos por `(code, path, linha, coluna, mensagem)`; evidências deduplicadas/ordenadas; mesmas entradas + versão = mesmos bytes.
+
+### 7.2 Artefato de fatos TS
+
+`factsVersion = "v0"`, `workerId = "ts-analyzer"`, `workerVersion = "0.1.0"`, `language = "typescript"`, `nodes[]`, `edges[]`, `httpCalls[]`, `diagnostics[]` e `coverage.metrics` (objeto de inteiros, nunca percentuais). O worker **não** emite aresta `http_calls`: emite `HttpCallFact` e a correlação criará a relação na F5b. Não há nós `type`/`endpoint`/`table`/`external_service` no worker TS; o foco é UI/TS.
+
+| Métrica (`coverage.metrics`) | Definição |
+|---|---|
+| `files_discovered`, `files_parsed` | arquivos selecionados pelo `tsconfig` após filtros / arquivos lidos sem erro de sintaxe e usados na extração |
+| `ui_components` | nós `ui_component` emitidos |
+| `functions`, `hooks` | nós `function` emitidos (inclui hooks) / subconjunto com `metadata.kind = "hook"` |
+| `renders` | relações `renders` distintas emitidas (pares `from → to` deduplicados) |
+| `http_calls`, `http_calls_literal`, `http_calls_template`, `http_calls_dynamic` | total de `httpCalls` / decomposição por `urlKind` |
+| `routes` | componentes com `metadata.route` literal preenchido |
+
+### 7.3 Nós, chaves e metadados
+
+- **Módulo:** `module:frontend:<packageName|frontend>` (nome do `frontend/package.json` quando válido e `≤200` chars em `[A-Za-z0-9@._/-]`; senão `frontend`), `kind=module`, `language=typescript`, `derivation=direct`; `metadata={name, path, derivationSource}` (`path` = `frontend` ou `.`; `derivationSource=frontend_package|derived`); evidência `manifest` na linha `"name"` do `package.json` (ou linha 1 do `tsconfig.json` no fallback). `moduleKey` dos demais nós = essa chave.
+- **Componentes e funções de topo:** considera `FunctionDeclaration` com corpo e `const`/`let` com inicializador `ArrowFunction`/`FunctionExpression` nomeado no topo do arquivo (declarações sem corpo/overloads e funções anônimas ignoradas; duplicata de chave no mesmo arquivo → `FRONTEND_DECLARATION_DUPLICATED`).
+  - **`ui_component`:** nome começa com maiúscula (`^[A-Z]`), não é hook, e o corpo retorna expressão/`ReturnStatement` contendo JSX fora de funções aninhadas (inclui `JsxElement`, `JsxSelfClosingElement`, `JsxFragment`; helpers com nome maiúsculo sem JSX continuam `function`). Chave `ui_component:ts:<pathRelativoSnapshot>#<nome>`; `qualifiedName="<path>#<nome>"`; `language=typescript`; `derivation=direct`; `metadata={path, exportName, propsType?, route?}` (`propsType` = texto do tipo do 1º parâmetro quando presente, normalizado e ≤120 chars); evidência `code` no identificador de declaração.
+  - **`function`:** demais funções nomeadas de topo; hooks (`^use[A-Z]`) recebem `metadata.kind="hook"`, as outras `metadata.kind="function"`; `metadata={kind, path}`; chave `function:ts:<pathRelativoSnapshot>#<nome>`, mesmo `qualifiedName`/evidência. Componentes **não** são duplicados como `function`.
+  - **Rotas (`metadata.route`):** detectadas apenas com `path` literal em `<Route path="..." element={<Comp/>} component={Comp}/>` ou em objetos `{path, element/Component/component}` dentro de `createBrowserRouter`/`createHashRouter`/`createMemoryRouter`/`useRoutes`, resolvendo o componente do projeto via checker; se o mesmo componente tiver múltiplos paths, guarda o primeiro em ordem lexical; path dinâmico gera `ROUTE_PATH_DYNAMIC` e não preenche metadado. Resultado final precisa começar com `/`.
+- **`renders`:** relação `ui_component → ui_component` emitida quando um JSX do corpo do componente resolve, pelo TypeChecker (incluindo imports/aliases/paths internos), para outro componente do projeto; tags nativas, componentes externos/imports não resolvidos e JSX em funções não-componentes são ignorados. `key = edge:renders:<sha256(fromKey + "\n" + toKey + "\nrenders\n")[0:24]>`, `discriminator=""`, `derivation="resolved"`, `attributes={}`, evidências nos `tagName` das ocorrências (deduplicadas/ordenadas). Sem nós `unresolved` de render nesta fatia.
+- **`httpCalls[]` (fatos, sem aresta):** detectados quando a chamada pertence a um componente/função de topo (chamada fora de função nomeada → `HTTP_CALL_OUTSIDE_FUNCTION` e ignorada) e o cliente é reconhecido:
+  - `fetch(...)`, `window.fetch(...)`, `globalThis.fetch(...)`; método `GET` por padrão, ou `method` literal `GET/POST/PUT/DELETE/PATCH` em objeto de opções (segundo argumento); opções não literais ou método dinâmico → `httpMethod="REQUEST"` + `HTTP_CALL_METHOD_DYNAMIC`.
+  - `axios` importado (`import axios from 'axios'`, namespace/alias) e instâncias `axios.create(...)` (inclusive `const api = axios.create(...)` importado de módulo local resolvido, aliases) com métodos `.get/.post/.put/.delete/.patch` (método pelo nome) ou chamada direta `axios(...)`/`api(...)` (URL no 1º argumento ou objeto `{url, method}`, método default `GET`); fallback convencional para identificador `api`/`axios` sem símbolo resolvido.
+  - **URL:** literal/template/expressão `+` com partes estáticas → path normalizado (`query`/`fragmento` removidos, prefixo `/` em URLs relativas, barras repetidas colapsadas em relativas, cada expressão dinâmica vira `{}`), `urlKind="literal"` quando sem partes dinâmicas ou `"template"` quando há `{}`; sem parte estática aproveitável ou expressão não decomponível → `url="<dynamic>"`, `urlKind="dynamic"` + `HTTP_CALL_DYNAMIC_URL`. `rawExpression` **não** é emitido (evita copiar literais/segredos). URL vazia/placeholder puro também vira `dynamic`.
+  - `callerKey` = componente/função de topo que contém a chamada (callbacks/funções aninhadas herdam o dono); evidência `code` na expressão completa da chamada; cada call site gera um item, sem deduplicação entre sites distintos.
+
+### 7.4 Catálogo de diagnósticos TS
+
+`severity` é sempre `warning` (diagnóstico de limite/ignorado; não falha a execução):
+
+| Código | Gatilho |
+|---|---|
+| `TSCONFIG_NOT_FOUND` | `frontend/tsconfig.json` e `tsconfig.json` ausentes; fatos vazios. |
+| `TSCONFIG_INVALID` | JSON inválido, tsconfig symlink/ilegível, `compilerOptions`/lista/opção inválida; em JSON inválido/ilegível/symlink os fatos ficam vazios; opções/listas inválidas são diagnosticadas e sanitizadas/ignoradas. |
+| `TSCONFIG_EXTENDS_UNSUPPORTED` | `extends` presente; ignorado no modo source-only e opções locais seguem. |
+| `TSCONFIG_PATH_ESCAPE` | `baseUrl`, alias de `paths` ou padrão/arquivo absoluto ou de `include`/`exclude`/`files` fora do workspace do frontend; item ignorado. |
+| `FRONTEND_FILE_SYMLINK_IGNORED` | symlink encontrado na árvore do workspace; não seguido. |
+| `FRONTEND_FILE_TOO_LARGE` | arquivo > 1 MiB; não lido. |
+| `FRONTEND_FILE_READ_ERROR` | falha de leitura/UTF-8 inválido, falha ao listar a raiz ou arquivo explícito de `files` ausente; ignorado. |
+| `FRONTEND_FILE_LIMIT_EXCEEDED` | mais de 5.000 arquivos candidatos; excedentes ignorados deterministicamente. |
+| `FRONTEND_PARSE_ERROR` | erro de sintaxe TypeScript no arquivo (até 20 diagnósticos); arquivo não extraído. |
+| `FRONTEND_DECLARATION_DUPLICATED` | chave de componente/função de topo duplicada no mesmo arquivo; duplicata ignorada. |
+| `HTTP_CALL_DYNAMIC_URL` | chamada HTTP suportada com URL dinâmica; fato emitido com `urlKind=dynamic`. |
+| `HTTP_CALL_METHOD_DYNAMIC` | opções de chamada não literais ou método não reconhecido; fato com `httpMethod=REQUEST`. |
+| `HTTP_CALL_OUTSIDE_FUNCTION` | chamada HTTP suportada fora de componente/função nomeada de topo; sem fato. |
+| `ROUTE_PATH_DYNAMIC` | `<Route>`/config de rota com componente do projeto e `path` não literal; sem `metadata.route`. |
+
+### 7.5 Fora da F5a
+
+Correlação multi-fatos (`facts` Java + TS no mesmo run), validação/criação de `http_calls`/vínculo `httpCalls → endpoint`, fluxos `e2e`, cobertura de vínculo e UI são F5b. O worker TS de F5a não emite grafo completo de `calls`/`depends_on`/`extends`/`implements` entre funções/tipos TS (só `renders` e `httpCalls`), não suporta `extends` de tsconfig/plugins/node_modules do snapshot nem workspaces fora do diretório `frontend/` (ou raiz) — limites explícitos e diagnosticados. `facts v0` não muda nesta fatia.
+
+### 7.6 Testes críticos e gate
+
+`./scripts/check-worker-ts.sh` (usado pelo gate local e pelo job `backend` do CI) instala dependências se preciso (`npm ci`), roda `npm run build`, `npm test` e smoke do CLI no fixture `workers/ts/fixtures/app-snapshot` (duas execuções `cmp` byte-a-byte + falha de raiz sem output), exigindo **≥75% de linhas** na cobertura nativa do Node (`--experimental-test-coverage --test-coverage-lines=75`, excluindo testes). Fixture sintético e golden ficam em `workers/ts/fixtures/` (`app-snapshot/frontend/...`, `golden/app-facts.json`).
+
+- `golden.test.ts`: fixture positivo determinístico byte-a-byte e validado contra o schema `facts v0` (nós `module`/`ui_component`/`function`, hook, `renders`, `httpCalls` literal/template/dynamic, rota literal, diagnóstico dinâmico, cobertura, ausência de testes/`.d.ts`/helpers não-HTTP).
+- `extraction.test.ts`: fallback de tsconfig na raiz, renders com evidências acumuladas e JSX externo/minúsculo ignorado, rotas JSX/config/dinâmica, clientes fetch/axios/api com métodos/templates/dinâmicos/fora de função, parse error e `paths` internos.
+- `safety.test.ts`: sem tsconfig/JSON inválido, `extends` ignorado, `paths`/`baseUrl`/padrões que escapam, `include`/`exclude`/`files`, symlink/arquivo >1 MiB/UTF-8 inválido sem vazar segredo, tsconfig symlink.
+- `cli.test.ts`: `--help`/argumentos inválidos (0/2), raiz inexistente (1), escrita atômica/determinística e preservação da saída existente em falha de escrita.

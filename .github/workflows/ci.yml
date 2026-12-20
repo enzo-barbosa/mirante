@@ -57,8 +57,16 @@ jobs:
           cache-dependency-path: |
             backend/pom.xml
             workers/java/pom.xml
+      - name: Setup Node 24 (worker TypeScript)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: workers/ts/package-lock.json
       - name: Verificar worker Java
         run: ./scripts/check-worker-java.sh
+      - name: Verificar worker TypeScript
+        run: ./scripts/check-worker-ts.sh
       - name: Verificar backend
         run: ./scripts/check-backend.sh
 

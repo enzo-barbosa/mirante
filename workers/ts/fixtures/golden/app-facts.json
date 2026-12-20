@@ -1,0 +1,386 @@
+{
+  "factsVersion": "v0",
+  "workerId": "ts-analyzer",
+  "workerVersion": "0.1.0",
+  "language": "typescript",
+  "nodes": [
+    {
+      "key": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+      "kind": "function",
+      "name": "useOrders",
+      "qualifiedName": "frontend/src/hooks/useOrders.ts#useOrders",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "kind": "hook",
+        "path": "frontend/src/hooks/useOrders.ts"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/hooks/useOrders.ts",
+          "startLine": 3,
+          "startCol": 17,
+          "endLine": 3,
+          "endCol": 25,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:ts:frontend/src/lib/format.ts#FormatLabel",
+      "kind": "function",
+      "name": "FormatLabel",
+      "qualifiedName": "frontend/src/lib/format.ts#FormatLabel",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "kind": "function",
+        "path": "frontend/src/lib/format.ts"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/lib/format.ts",
+          "startLine": 1,
+          "startCol": 17,
+          "endLine": 1,
+          "endCol": 27,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:ts:frontend/src/lib/http.ts#fetchDynamic",
+      "kind": "function",
+      "name": "fetchDynamic",
+      "qualifiedName": "frontend/src/lib/http.ts#fetchDynamic",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "kind": "function",
+        "path": "frontend/src/lib/http.ts"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 6,
+          "startCol": 23,
+          "endLine": 6,
+          "endCol": 34,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:ts:frontend/src/lib/http.ts#fetchHealth",
+      "kind": "function",
+      "name": "fetchHealth",
+      "qualifiedName": "frontend/src/lib/http.ts#fetchHealth",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "kind": "function",
+        "path": "frontend/src/lib/http.ts"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 1,
+          "startCol": 23,
+          "endLine": 1,
+          "endCol": 33,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:ts:frontend/src/lib/http.ts#postForm",
+      "kind": "function",
+      "name": "postForm",
+      "qualifiedName": "frontend/src/lib/http.ts#postForm",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "kind": "function",
+        "path": "frontend/src/lib/http.ts"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 10,
+          "startCol": 14,
+          "endLine": 10,
+          "endCol": 21,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "module:frontend:shop-web",
+      "kind": "module",
+      "name": "shop-web",
+      "qualifiedName": "shop-web",
+      "language": "typescript",
+      "derivation": "direct",
+      "metadata": {
+        "name": "shop-web",
+        "path": "frontend",
+        "derivationSource": "frontend_package"
+      },
+      "evidence": [
+        {
+          "path": "frontend/package.json",
+          "startLine": 2,
+          "startCol": 1,
+          "endLine": 2,
+          "endCol": 21,
+          "sourceType": "manifest"
+        }
+      ]
+    },
+    {
+      "key": "ui_component:ts:frontend/src/components/Button.tsx#Button",
+      "kind": "ui_component",
+      "name": "Button",
+      "qualifiedName": "frontend/src/components/Button.tsx#Button",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "path": "frontend/src/components/Button.tsx",
+        "exportName": "Button",
+        "propsType": "{ label: string }"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/components/Button.tsx",
+          "startLine": 1,
+          "startCol": 17,
+          "endLine": 1,
+          "endCol": 22,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+      "kind": "ui_component",
+      "name": "OrderCard",
+      "qualifiedName": "frontend/src/components/OrderCard.tsx#OrderCard",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "path": "frontend/src/components/OrderCard.tsx",
+        "exportName": "OrderCard",
+        "propsType": "{ id: string }"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/components/OrderCard.tsx",
+          "startLine": 4,
+          "startCol": 14,
+          "endLine": 4,
+          "endCol": 22,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "ui_component:ts:frontend/src/pages/OrdersPage.tsx#OrdersPage",
+      "kind": "ui_component",
+      "name": "OrdersPage",
+      "qualifiedName": "frontend/src/pages/OrdersPage.tsx#OrdersPage",
+      "language": "typescript",
+      "moduleKey": "module:frontend:shop-web",
+      "derivation": "direct",
+      "metadata": {
+        "path": "frontend/src/pages/OrdersPage.tsx",
+        "exportName": "OrdersPage",
+        "route": "/orders"
+      },
+      "evidence": [
+        {
+          "path": "frontend/src/pages/OrdersPage.tsx",
+          "startLine": 6,
+          "startCol": 17,
+          "endLine": 6,
+          "endCol": 26,
+          "sourceType": "code"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "key": "edge:renders:90dfb8daee70a5da31255990",
+      "kind": "renders",
+      "fromKey": "ui_component:ts:frontend/src/pages/OrdersPage.tsx#OrdersPage",
+      "toKey": "ui_component:ts:frontend/src/components/Button.tsx#Button",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {},
+      "evidence": [
+        {
+          "path": "frontend/src/pages/OrdersPage.tsx",
+          "startLine": 12,
+          "startCol": 8,
+          "endLine": 12,
+          "endCol": 13,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:renders:bfeff8f74e1a1127062fd280",
+      "kind": "renders",
+      "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+      "toKey": "ui_component:ts:frontend/src/components/Button.tsx#Button",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {},
+      "evidence": [
+        {
+          "path": "frontend/src/components/OrderCard.tsx",
+          "startLine": 11,
+          "startCol": 8,
+          "endLine": 11,
+          "endCol": 13,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:renders:f462149f887e0d29a26c024b",
+      "kind": "renders",
+      "fromKey": "ui_component:ts:frontend/src/pages/OrdersPage.tsx#OrdersPage",
+      "toKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {},
+      "evidence": [
+        {
+          "path": "frontend/src/pages/OrdersPage.tsx",
+          "startLine": 11,
+          "startCol": 8,
+          "endLine": 11,
+          "endCol": 16,
+          "sourceType": "code"
+        }
+      ]
+    }
+  ],
+  "httpCalls": [
+    {
+      "callerKey": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+      "httpMethod": "POST",
+      "url": "/api/orders",
+      "urlKind": "literal",
+      "evidence": [
+        {
+          "path": "frontend/src/hooks/useOrders.ts",
+          "startLine": 4,
+          "startCol": 42,
+          "endLine": 4,
+          "endCol": 74,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "callerKey": "function:ts:frontend/src/lib/http.ts#fetchDynamic",
+      "httpMethod": "GET",
+      "url": "<dynamic>",
+      "urlKind": "dynamic",
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 7,
+          "startCol": 10,
+          "endLine": 7,
+          "endCol": 20,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "callerKey": "function:ts:frontend/src/lib/http.ts#fetchHealth",
+      "httpMethod": "GET",
+      "url": "/api/health",
+      "urlKind": "literal",
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 2,
+          "startCol": 26,
+          "endLine": 2,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "callerKey": "function:ts:frontend/src/lib/http.ts#postForm",
+      "httpMethod": "POST",
+      "url": "/api/forms",
+      "urlKind": "literal",
+      "evidence": [
+        {
+          "path": "frontend/src/lib/http.ts",
+          "startLine": 11,
+          "startCol": 10,
+          "endLine": 11,
+          "endCol": 60,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "callerKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+      "httpMethod": "GET",
+      "url": "/api/orders/{}",
+      "urlKind": "template",
+      "evidence": [
+        {
+          "path": "frontend/src/components/OrderCard.tsx",
+          "startLine": 6,
+          "startCol": 11,
+          "endLine": 6,
+          "endCol": 38,
+          "sourceType": "code"
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "HTTP_CALL_DYNAMIC_URL",
+      "severity": "warning",
+      "message": "Chamada HTTP com URL dinâmica não normalizável",
+      "path": "frontend/src/lib/http.ts",
+      "startLine": 7,
+      "startCol": 10,
+      "endLine": 7,
+      "endCol": 20
+    }
+  ],
+  "coverage": {
+    "metrics": {
+      "files_discovered": 8,
+      "files_parsed": 8,
+      "functions": 5,
+      "hooks": 1,
+      "http_calls": 5,
+      "http_calls_dynamic": 1,
+      "http_calls_literal": 3,
+      "http_calls_template": 1,
+      "renders": 3,
+      "routes": 1,
+      "ui_components": 3
+    }
+  }
+}
