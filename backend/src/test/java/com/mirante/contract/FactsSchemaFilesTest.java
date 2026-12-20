@@ -27,9 +27,13 @@ class FactsSchemaFilesTest {
         .contains("workerId", "language", "nodes", "edges", "httpCalls", "diagnostics");
 
     JsonNode defs = schema.path("$defs");
-    for (String section : new String[] {"NodeFact", "EdgeFact", "HttpCallFact", "Evidence", "Diagnostic"}) {
+    for (String section :
+        new String[] {"NodeFact", "EdgeFact", "HttpCallFact", "Evidence", "Diagnostic", "Coverage"}) {
       assertThat(defs.has(section)).as("$defs.%s", section).isTrue();
     }
+    assertThat(schema.path("properties").has("coverage")).isTrue();
+    assertThat(schema.path("properties").path("coverage").path("$ref").asString())
+        .isEqualTo("#/$defs/Coverage");
     assertThat(defs.path("NodeKind").path("enum").toString()).contains("unresolved", "ui_component");
     assertThat(defs.path("EdgeKind").path("enum").toString())
         .contains("calls", "reads", "renders")
