@@ -2,6 +2,7 @@ package com.mirante.api;
 
 import com.mirante.persistence.entity.AnalysisRun;
 import com.mirante.persistence.repository.AnalysisRunRepository;
+import com.mirante.platform.CurrentUserService;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -19,16 +20,19 @@ public class ApiQueryService {
   private final EvidenceSnippetService snippets;
   private final ObjectMapper objectMapper;
   private final AnalysisRunRepository runs;
+  private final CurrentUserService currentUser;
 
   public ApiQueryService(
       ApiQueryRepository queries,
       EvidenceSnippetService snippets,
       ObjectMapper objectMapper,
-      AnalysisRunRepository runs) {
+      AnalysisRunRepository runs,
+      CurrentUserService currentUser) {
     this.queries = queries;
     this.snippets = snippets;
     this.objectMapper = objectMapper;
     this.runs = runs;
+    this.currentUser = currentUser;
   }
 
   public ApiDtos.RunSummary run(UUID runId) {
@@ -181,15 +185,19 @@ public class ApiQueryService {
   }
 
   private AnalysisRun requireReadableRun(UUID runId) {
+    UUID userId = currentUser.requireUserId();
+    if (!queries.ownsRun(runId, userId)) throw runNotFound();
     var run =
-        runs.findById(runId)
-            .orElseThrow(
-                () -> new ApiException(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "Run não encontrado"));
+        runs.findById(runId).orElseThrow(ApiQueryService::runNotFound);
     if (!"succeeded".equals(run.status)) {
       throw new ApiException(
           HttpStatus.CONFLICT, "RUN_NOT_SUCCEEDED", "Run ainda não foi publicado");
     }
     return run;
+  }
+
+  private static ApiException runNotFound() {
+    return new ApiException(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "Run não encontrado");
   }
 
   private JsonNode parseJson(String value) {

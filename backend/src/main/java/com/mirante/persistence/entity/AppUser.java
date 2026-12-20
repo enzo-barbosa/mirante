@@ -20,15 +20,24 @@ public class AppUser {
   @Column(name = "display_name", columnDefinition = "text")
   public String displayName;
 
+  @Column(name = "google_sub", unique = true, columnDefinition = "text")
+  public String googleSub;
+
   @Column(name = "created_at", nullable = false)
   public Instant createdAt;
 
   protected AppUser() {}
 
   public AppUser(UUID id, String email, String displayName, Instant createdAt) {
+    this(id, email, displayName, null, createdAt);
+  }
+
+  public AppUser(
+      UUID id, String email, String displayName, String googleSub, Instant createdAt) {
     this.id = id;
     this.email = email;
     this.displayName = displayName;
+    this.googleSub = googleSub;
     this.createdAt = createdAt;
   }
 }

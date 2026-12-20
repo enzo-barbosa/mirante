@@ -14,6 +14,8 @@ import com.mirante.persistence.repository.AppUserRepository;
 import com.mirante.persistence.repository.ProjectRepository;
 import com.mirante.persistence.repository.SnapshotRepository;
 import com.mirante.support.PostgresTestSupport;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -25,18 +27,21 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
 class ApiIntegrationTest {
 
   private static final String NODE_PLACE_SERVICE =
@@ -71,7 +76,7 @@ class ApiIntegrationTest {
 
   @LocalServerPort private int port;
 
-  private final HttpClient http = HttpClient.newHttpClient();
+  private HttpClient http = HttpClient.newHttpClient();
 
   @Autowired AppUserRepository users;
   @Autowired ProjectRepository projects;
@@ -609,7 +614,8 @@ class ApiIntegrationTest {
     UUID projectId = UUID.randomUUID();
     UUID snapshotId = UUID.randomUUID();
     UUID runId = UUID.randomUUID();
-    users.save(new AppUser(userId, "owner-" + userId + "@example.com", "Owner", now));
+    String email = "owner-" + userId + "@example.com";
+    users.save(new AppUser(userId, email, "Owner", "local:" + email, now));
     projects.save(new Project(projectId, userId, "Shop", now));
     snapshots.save(
         new Snapshot(
@@ -629,7 +635,27 @@ class ApiIntegrationTest {
       PipelineResult result = pipeline.run(runId, fixtureFactsJson());
       assertThat(result.success()).isTrue();
     }
+    this.http = login(email, "Owner");
     return new Seed(projectId, snapshotId, runId);
+  }
+
+  private HttpClient login(String email, String displayName) throws Exception {
+    CookieManager cookies = new CookieManager();
+    cookies.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
+    HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
+    String body =
+        objectMapper.writeValueAsString(
+            Map.of("email", email, "displayName", displayName));
+    HttpRequest request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/local-login"))
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    HttpResponse<String> response =
+        client.send(request, HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    return client;
   }
 
   private void writeSnapshotFiles(UUID snapshotId) throws Exception {
