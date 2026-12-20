@@ -1,5 +1,6 @@
 package com.mirante.queue;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -11,6 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.mirante.analysis.AnalysisPipelineService;
 import com.mirante.analysis.ModelPublicationService;
 import com.mirante.correlation.CorrelationException;
@@ -26,9 +30,11 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.slf4j.LoggerFactory;
 
 class RunExecutionServiceTest {
 
@@ -281,5 +287,34 @@ class RunExecutionServiceTest {
     verify(pipeline).discardPrepared(prepared);
     verify(publication)
         .markFailed(runId, "PIPELINE_FAILED", "Falha no pipeline de análise");
+  }
+
+  @Test
+  void logsLifecycleEventsWithoutSensitivePayloads() {
+    Logger logger = (Logger) LoggerFactory.getLogger(RunExecutionService.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+      when(pipeline.publishPrepared(runId, prepared)).thenReturn(null);
+
+      service.execute(claim);
+
+      String messages =
+          appender.list.stream()
+              .map(ILoggingEvent::getFormattedMessage)
+              .collect(Collectors.joining("\n"));
+      assertThat(messages)
+          .contains("runStarted runId=" + runId)
+          .contains("runFinished runId=" + runId + " status=succeeded")
+          .contains("durationMs=")
+          .doesNotContain("Exception")
+          .doesNotContain("SELECT ")
+          .doesNotContain("secret");
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
   }
 }

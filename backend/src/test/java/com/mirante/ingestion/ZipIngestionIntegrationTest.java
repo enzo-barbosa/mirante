@@ -28,6 +28,7 @@ import java.util.Random;
 import java.util.UUID;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -55,6 +56,11 @@ class ZipIngestionIntegrationTest {
   @Autowired SnapshotRepository snapshots;
   @Autowired AnalysisRunRepository runs;
   @Autowired SnapshotIngestionService ingestion;
+
+  @BeforeEach
+  void clearActiveRuns() {
+    jdbc.sql("DELETE FROM analysis_run WHERE status IN ('queued', 'running')").update();
+  }
 
   @Test
   void uploadZipCreatesPendingSnapshotAndIngestionPublishesReadyWithDiagnostics() throws Exception {
@@ -234,6 +240,7 @@ class ZipIngestionIntegrationTest {
     assertThat(storage.zipStagingFile(corruptSnapshot)).doesNotExist();
     assertThat(storage.extractionStagingDirectory(corruptSnapshot)).doesNotExist();
     assertThat(storage.snapshotDirectory(corruptSnapshot)).doesNotExist();
+    finishRunAsFailed(corruptRun);
 
     byte[] traversalZip =
         zipBytes(out -> addFile(out, "../evil.txt", "malicioso".getBytes(StandardCharsets.UTF_8)));
@@ -275,6 +282,17 @@ class ZipIngestionIntegrationTest {
     assertThat(storage.zipStagingFile(snapshotId)).doesNotExist();
     assertThat(storage.extractionStagingDirectory(snapshotId)).doesNotExist();
     assertThat(storage.snapshotDirectory(snapshotId)).doesNotExist();
+  }
+
+  private void finishRunAsFailed(UUID runId) {
+    jdbc.sql(
+            """
+            UPDATE analysis_run
+            SET status = 'failed', stage = 'failed', finished_at = now(), updated_at = now()
+            WHERE id = :id
+            """)
+        .param("id", runId)
+        .update();
   }
 
   private void login(TestClient client, String email) throws Exception {

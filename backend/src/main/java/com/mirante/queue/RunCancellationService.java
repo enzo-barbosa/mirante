@@ -5,6 +5,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class RunCancellationService {
 
   public record CancelResult(boolean async) {}
+
+  private static final Logger log = LoggerFactory.getLogger(RunCancellationService.class);
 
   private final JdbcClient jdbc;
   private final TransactionTemplate transactions;
@@ -82,7 +86,12 @@ public class RunCancellationService {
               throw new ApiException(
                   HttpStatus.CONFLICT, "RUN_NOT_CANCELLABLE", "Análise não pode ser cancelada");
             });
-    return result == null ? new CancelResult(false) : result;
+    CancelResult resolved = result == null ? new CancelResult(false) : result;
+    log.info(
+        "cancelRequested runId={} async={}",
+        runId,
+        resolved.async());
+    return resolved;
   }
 
   private static ApiException runNotFound() {

@@ -6,6 +6,7 @@ import com.mirante.persistence.entity.AnalysisRun;
 import com.mirante.persistence.entity.Snapshot;
 import com.mirante.persistence.repository.AnalysisRunRepository;
 import com.mirante.persistence.repository.SnapshotRepository;
+import com.mirante.platform.SubmissionQuotaService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -43,6 +44,8 @@ public class ZipSubmissionService {
   private final TransactionTemplate transactions;
   private final ArtifactStorage storage;
   private final IngestionProperties properties;
+  private final IngestionAvailability availability;
+  private final SubmissionQuotaService quotas;
 
   public ZipSubmissionService(
       SnapshotRepository snapshots,
@@ -50,13 +53,17 @@ public class ZipSubmissionService {
       JdbcClient jdbc,
       PlatformTransactionManager transactionManager,
       ArtifactStorage storage,
-      IngestionProperties properties) {
+      IngestionProperties properties,
+      IngestionAvailability availability,
+      SubmissionQuotaService quotas) {
     this.snapshots = snapshots;
     this.runs = runs;
     this.jdbc = jdbc;
     this.transactions = new TransactionTemplate(transactionManager);
     this.storage = storage;
     this.properties = properties;
+    this.availability = availability;
+    this.quotas = quotas;
   }
 
   public IngestionDtos.SubmissionView submitZip(
@@ -64,6 +71,7 @@ public class ZipSubmissionService {
     if (!ownsProject(ownerId, projectId)) {
       throw projectNotFound();
     }
+    availability.requireEnabled();
     if (file == null || file.isEmpty()) {
       throw invalidUpload();
     }
@@ -92,6 +100,7 @@ public class ZipSubmissionService {
             if (ownedProjects.isEmpty()) {
               throw projectNotFound();
             }
+            quotas.checkCanSubmit(ownerId, file.getSize());
             snapshots.save(
                 new Snapshot(
                     snapshotId,

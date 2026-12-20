@@ -10,11 +10,15 @@ import com.mirante.persistence.StorageException;
 import com.mirante.persistence.entity.Snapshot;
 import com.mirante.persistence.repository.SnapshotRepository;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** Orquestra um run reivindicado: ingestão → worker Java → correlação → publicação. */
 @Service
 public class RunExecutionService {
+
+  private static final Logger log = LoggerFactory.getLogger(RunExecutionService.class);
 
   private final RunStateService state;
   private final SnapshotRepository snapshots;
@@ -44,6 +48,8 @@ public class RunExecutionService {
   public void execute(ClaimedRun claim) {
     UUID runId = claim.runId();
     UUID snapshotId = claim.snapshotId();
+    long startedNanos = System.nanoTime();
+    log.info("runStarted runId={} snapshotId={}", runId, snapshotId);
     AnalysisPipelineService.PreparedRun prepared = null;
     try {
       ensureNotCancelled(runId);
@@ -82,20 +88,27 @@ public class RunExecutionService {
       String error = pipeline.publishPrepared(runId, prepared);
       if (error != null) {
         prepared = null;
+        if ("RUN_CANCELLED".equals(error)) logCancelled(runId, startedNanos);
+        else logFailed(runId, error, startedNanos);
         return;
       }
+      log.info(
+          "runFinished runId={} status=succeeded stage=published durationMs={}",
+          runId,
+          elapsedMillis(startedNanos));
     } catch (RunCancelledException e) {
       cancel(runId, prepared);
+      logCancelled(runId, startedNanos);
     } catch (IngestionException e) {
-      fail(runId, e.code(), e.getMessage(), prepared);
+      fail(runId, e.code(), e.getMessage(), prepared, startedNanos);
     } catch (WorkerException e) {
-      fail(runId, e.code(), e.getMessage(), prepared);
+      fail(runId, e.code(), e.getMessage(), prepared, startedNanos);
     } catch (CorrelationException e) {
-      fail(runId, e.code(), e.getMessage(), prepared);
+      fail(runId, e.code(), e.getMessage(), prepared, startedNanos);
     } catch (StorageException e) {
-      fail(runId, e.code(), "Falha no armazenamento do artefato", prepared);
+      fail(runId, e.code(), "Falha no armazenamento do artefato", prepared, startedNanos);
     } catch (RuntimeException e) {
-      fail(runId, "PIPELINE_FAILED", "Falha no pipeline de análise", prepared);
+      fail(runId, "PIPELINE_FAILED", "Falha no pipeline de análise", prepared, startedNanos);
     }
   }
 
@@ -128,9 +141,34 @@ public class RunExecutionService {
       UUID runId,
       String code,
       String message,
-      AnalysisPipelineService.PreparedRun prepared) {
+      AnalysisPipelineService.PreparedRun prepared,
+      long startedNanos) {
     if (prepared != null) pipeline.discardPrepared(prepared);
-    if (state.shouldStop(runId)) publication.markCancelled(runId);
-    else publication.markFailed(runId, code, message);
+    if (state.shouldStop(runId)) {
+      publication.markCancelled(runId);
+      logCancelled(runId, startedNanos);
+    } else {
+      publication.markFailed(runId, code, message);
+      logFailed(runId, code, startedNanos);
+    }
+  }
+
+  private static void logCancelled(UUID runId, long startedNanos) {
+    log.info(
+        "runFinished runId={} status=cancelled stage=cancelled durationMs={}",
+        runId,
+        elapsedMillis(startedNanos));
+  }
+
+  private static void logFailed(UUID runId, String code, long startedNanos) {
+    log.info(
+        "runFinished runId={} status=failed code={} durationMs={}",
+        runId,
+        code,
+        elapsedMillis(startedNanos));
+  }
+
+  private static long elapsedMillis(long startedNanos) {
+    return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
   }
 }

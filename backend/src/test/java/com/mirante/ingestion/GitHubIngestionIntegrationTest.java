@@ -84,6 +84,7 @@ class GitHubIngestionIntegrationTest {
 
   @BeforeEach
   void resetTransport() {
+    jdbc.sql("DELETE FROM analysis_run WHERE status IN ('queued', 'running')").update();
     transport.reset();
   }
 
@@ -425,6 +426,14 @@ class GitHubIngestionIntegrationTest {
     assertThat(storage.extractionStagingDirectory(snapshotId)).doesNotExist();
     assertThat(storage.snapshotDirectory(snapshotId)).doesNotExist();
     assertThat(runs.findById(runId).orElseThrow().status).isEqualTo("queued");
+    jdbc.sql(
+            """
+            UPDATE analysis_run
+            SET status = 'failed', stage = 'failed', finished_at = now(), updated_at = now()
+            WHERE id = :id
+            """)
+        .param("id", runId)
+        .update();
   }
 
   private JsonNode submitGithub(

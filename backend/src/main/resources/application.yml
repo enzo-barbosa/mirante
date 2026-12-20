@@ -27,7 +27,12 @@ app:
     root: ${APP_STORAGE_ROOT:./data}
   auth:
     success-redirect-url: ${APP_AUTH_SUCCESS_REDIRECT_URL:/api/auth/me}
+  limits:
+    max-active-runs-per-user: 1
+    max-queue-size: 10
+    max-storage-bytes-per-user: 262144000
   ingestion:
+    enabled: true
     limits:
       max-zip-bytes: 10485760
       max-tarball-bytes: 20971520
@@ -45,6 +50,10 @@ app:
     max-heap: 768m
     poll-interval-ms: 1000
     heartbeat-interval-ms: 5000
+  cleanup:
+    enabled: true
+    interval-ms: 3600000
+    failed-run-retention: 24h
 
 server:
   port: ${SERVER_PORT:8080}

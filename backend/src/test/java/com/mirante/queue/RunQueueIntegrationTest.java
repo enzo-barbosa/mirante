@@ -100,7 +100,7 @@ class RunQueueIntegrationTest {
 
   @BeforeEach
   void cleanQueue() {
-    jdbc.sql("DELETE FROM analysis_run WHERE status = 'queued'").update();
+    jdbc.sql("DELETE FROM analysis_run WHERE status IN ('queued', 'running')").update();
     transport.reset();
   }
 
