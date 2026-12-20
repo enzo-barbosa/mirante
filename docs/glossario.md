@@ -22,6 +22,8 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Estágio | `stage` | Fase da análise (`ingesting`, `parsing`, `correlating`, `applying_rules`, `publishing`) | "etapa" (reservado a passo de fluxo) |
 | Progresso | `progress` | Percentual 0..100 do estágio da análise | "porcentagem" |
 | Cancelamento | `cancelled` (`status`) | Encerramento da análise solicitado pelo dono: imediato em `queued` e sinalizado em `running` até o worker matar o subprocesso | "abortar", "kill" |
+| Quota | `app.limits` | Limites por usuário/fila/armazenamento aplicados na submissão (`ACTIVE_RUN_LIMIT_REACHED`, `QUEUE_FULL`, `STORAGE_LIMIT_REACHED`) | "cota" em contrato |
+| Retenção | `app.cleanup` (`failed-run-retention`) | Prazo padrão de 24 h para remover runs `failed`/`cancelled` e seus snapshots/volume/órfãos | "TTL" em contrato |
 | Modelo arquitetural | `ArchitectureModel` | Conjunto canônico de nós, relações e fluxos de uma análise, com versão de schema | "grafo" genérico |
 | Módulo | `Module` (`node.kind`) | Agrupamento estrutural de nível superior derivado da estrutura do projeto | "pacote" como sinônimo de módulo |
 | Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |
