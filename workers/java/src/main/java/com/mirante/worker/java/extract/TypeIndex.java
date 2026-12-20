@@ -56,6 +56,13 @@ public final class TypeIndex {
     return Optional.ofNullable(byFqn.get(fqn));
   }
 
+  /** Resolve um nome de tipo-fonte para FQN de tipo do projeto, sem criar nó. */
+  Optional<String> resolveTypeFqn(String rawName, TypeInfo context) {
+    if (rawName == null || rawName.isBlank()) return Optional.empty();
+    NameResolution resolution = resolveName(rawName, context);
+    return resolution.resolved() ? Optional.of(resolution.fqn()) : Optional.empty();
+  }
+
   public List<TypeInfo> all() {
     return List.copyOf(byFqn.values());
   }

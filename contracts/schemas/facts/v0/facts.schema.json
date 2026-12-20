@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mirante:schema:facts:v0",
   "title": "Mirante Analyzer Facts v0",
-  "description": "Contrato provisório de fatos normalizados emitidos por worker de linguagem (spike F1). Fatos são determinísticos (sem tempo/aleatório) e passam por correlação antes do modelo canônico (docs/arquitetura/modelo-arquitetural.md).",
+  "description": "Contrato provisório de fatos normalizados emitidos por worker de linguagem (Java F2a/F2b; TS F5). Fatos são determinísticos (sem tempo/aleatório) e passam por correlação antes do modelo canônico (docs/arquitetura/modelo-arquitetural.md).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,7 +23,8 @@
     "nodes": { "type": "array", "items": { "$ref": "#/$defs/NodeFact" } },
     "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeFact" } },
     "httpCalls": { "type": "array", "items": { "$ref": "#/$defs/HttpCallFact" } },
-    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/Diagnostic" } }
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/Diagnostic" } },
+    "coverage": { "$ref": "#/$defs/Coverage" }
   },
   "$defs": {
     "NodeKind": {
@@ -152,6 +153,18 @@
         "endLine": { "type": "integer", "minimum": 1 },
         "endCol": { "type": "integer", "minimum": 1 },
         "details": { "type": "object" }
+      }
+    },
+    "Coverage": {
+      "description": "Métricas inteiras de cobertura calculadas pelo worker (aditivo opcional em facts v0; a correlação agrega no Coverage do modelo).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metrics"],
+      "properties": {
+        "metrics": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
       }
     }
   }

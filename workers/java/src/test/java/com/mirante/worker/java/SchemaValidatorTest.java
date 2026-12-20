@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class SchemaValidatorTest {
@@ -72,6 +71,29 @@ class SchemaValidatorTest {
         .put("severity", "fatal")
         .put("message", "x");
     assertThat(validator.validate(badSeverity)).anyMatch(error -> error.contains("fora do enum"));
+
+    ObjectNode withCoverage = root.deepCopy();
+    ObjectNode emptyCoverage = withCoverage.putObject("coverage");
+    assertThat(validator.validate(withCoverage)).anyMatch(error -> error.contains("coverage"));
+    emptyCoverage.putObject("metrics").put("call_sites", 1);
+    withCoverage.put("extra", true);
+    assertThat(validator.validate(withCoverage))
+        .anyMatch(error -> error.contains("propriedade adicional não permitida extra"));
+
+    ObjectNode badCoverage = root.deepCopy();
+    badCoverage.putObject("coverage").putObject("metrics").put("call_sites", -1);
+    assertThat(validator.validate(badCoverage))
+        .anyMatch(error -> error.contains("mínimo") || error.contains("minimum"));
+    badCoverage.withObject("/coverage/metrics").put("call_sites", "x");
+    assertThat(validator.validate(badCoverage)).anyMatch(error -> error.contains("tipo esperado"));
+
+    ObjectNode withoutCoverage = root.deepCopy();
+    withoutCoverage.remove("coverage");
+    assertThat(validator.validate(withoutCoverage)).isEmpty();
+
+    ObjectNode badCoverageShape = root.deepCopy();
+    badCoverageShape.putObject("coverage").put("metrics", "x");
+    assertThat(validator.validate(badCoverageShape)).anyMatch(error -> error.contains("tipo esperado"));
 
     List<String> allErrors = validator.validate(badType);
     assertThat(allErrors).isNotEmpty();

@@ -18,7 +18,7 @@ O gate tem duas pontas com os mesmos checks:
 
 A saída real do gate local e o resultado do CI vão no corpo do PR. O gate é obrigatório mesmo em projeto solo; o CI é o gate de merge. Se uma checagem nova nascer, ela entra nos scripts `check-*` junto do primeiro artefato que verifica — e as duas pontas a herdam.
 
-**Estado em F0–F2a:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos schemas de modelo e de fatos; o worker Java tem testes unitários e de fixture (positivos/negativos), validação dos `facts v0` contra o JSON Schema, determinismo byte-a-byte, CLI e limites de segurança, com JaCoCo ≥75% no gate; frontend tem teste de renderização do esqueleto; documentação tem verificação de frontmatter e links relativos; o CI roda esses checks e as varreduras de segurança (`gitleaks`, Trivy fs, CodeQL) com Dependabot ativo, e a `main` exige os 8 checks obrigatórios via ruleset. Ainda não há persistência nem API de consulta (F2c/F2d).
+**Estado em F0–F2b:** backend tem teste de contexto/carregamento, smoke de `/actuator/health`, unidade do filtro de request id e sanidade dos schemas de modelo e de fatos (incluindo `coverage`); o worker Java tem testes unitários e de fixture (positivos/negativos) para extração estrutural, resolução/heurísticas versionadas, chamadas externas/config allowlist, `reads`/`writes`, cobertura, determinismo byte-a-byte, CLI e limites de segurança, com JaCoCo ≥75% no gate; frontend tem teste de renderização do esqueleto; documentação tem verificação de frontmatter e links relativos; o CI roda esses checks e as varreduras de segurança (`gitleaks`, Trivy fs, CodeQL) com Dependabot ativo, e a `main` exige os 8 checks obrigatórios via ruleset. Ainda não há persistência, correlação/fluxos nem API de consulta (F2c/F2d).
 
 ## 2. Camadas de verificação
 
@@ -37,8 +37,9 @@ A saída real do gate local e o resultado do CI vão no corpo do PR. O gate é o
 ## 3. Corpus-ouro: Editalux
 
 - O repositório da Editalux (Java 21/Spring Boot, React 19/Vite, migrations PostgreSQL) é o **corpus de referência** para validar extração, correlação, fluxos e regras.
-- Recortes e fixtures sintéticos ficam versionados em `workers/java/src/test/resources/fixtures`, sem segredos e sem dependência de rede durante o teste. A Editalux local pode ser usada em verificação manual read-only com números agregados, sem copiar código-fonte para o repositório público.
+- Recortes e fixtures sintéticos ficam versionados em `workers/java/src/test/resources/fixtures` (`spring-demo`, `negative-cases`, `resolution-demo` e POM/fonte ausentes/inválidos), sem segredos e sem dependência de rede durante o teste. A Editalux local pode ser usada em verificação manual read-only com números agregados, sem copiar código-fonte para o repositório público.
 - Ground truth é auditoria manual registrada: endpoints (20 controllers na referência), entidades→tabelas, chamadas HTTP do frontend, fluxos de três operações reais (ex.: mensagem de chat, busca, criação de Radar), achados esperados por regra.
+- A F2b mediu a cobertura pós-heurísticas em análise datada (`docs/analises/2026-12-19-cobertura-f2b.md`), somente agregados; os testes negativos de config garantem que chaves/valores fora da allowlist e URLs com userinfo/query/fragment não vazam no `facts.json`.
 - Toda divergência entre saída e ground truth vira **fixture negativa ou issue**; não se "ajusta o golden" para fazer passar sem decisão registrada.
 
 ## 4. Regras de teste
@@ -55,7 +56,7 @@ A saída real do gate local e o resultado do CI vão no corpo do PR. O gate é o
 
 ## 5. O que ainda não existe (e nasce com a fase)
 
-- F2b–F2d: resolução/heurísticas de chamadas, persistência/correlação/fluxos em PostgreSQL real, API de consulta e metas das camadas restantes.
+- F2c–F2d: correlação/modelo/fluxos, persistência e publicação atômica em PostgreSQL real, API de consulta e metas das camadas restantes.
 - F3: testes de fila/ingestão/segurança e isolamento.
 - F4: Playwright, acessibilidade básica, teste de desempenho do grafo.
 - F6: fixtures de todas as regras `PERF-001`…`PERF-005` e revisão manual do corpus.

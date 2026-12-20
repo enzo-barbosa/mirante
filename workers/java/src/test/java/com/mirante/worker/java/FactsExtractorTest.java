@@ -10,7 +10,6 @@ import com.mirante.worker.java.facts.KeyFactory;
 import com.mirante.worker.java.facts.NodeFact;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -348,7 +347,7 @@ class FactsExtractorTest {
     assertThat(jdbc.evidence()).hasSize(3);
 
     assertThat(artifact.nodes().stream().filter(n -> "unresolved".equals(n.kind())).count())
-        .isEqualTo(3);
+        .isEqualTo(5);
     assertThat(nodes.values()).noneMatch(n -> "String".equals(n.name()));
   }
 

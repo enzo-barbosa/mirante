@@ -1,0 +1,9 @@
+payments:
+  base-url: https://payments.example.com/api
+  api-key: super-secret-token
+accounts:
+  base-url: "https://accounts.example.com"
+spring:
+  datasource:
+    url: jdbc:postgresql://db.internal:5432/app?password=secret-db
+    password: db-secret-password

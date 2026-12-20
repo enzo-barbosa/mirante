@@ -22,7 +22,7 @@ final class EntityMappingExtractor {
 
   private EntityMappingExtractor() {}
 
-  static void extract(
+  static java.util.Optional<String> extract(
       TypeIndex.TypeInfo type, Set<String> tableKeys, FactCollector collector) {
     TypeDeclaration<?> declaration = type.declaration();
     Optional<AnnotationExpr> tableAnnotation =
@@ -35,7 +35,7 @@ final class EntityMappingExtractor {
           AnnotationSupport.literalStrings(table, "schema");
       if (!schemaLiteral.unresolvedHints().isEmpty()) {
         emitUnresolved(type, table, "schema", schemaLiteral.unresolvedHints(), collector);
-        return;
+        return java.util.Optional.empty();
       }
       if (!schemaLiteral.values().isEmpty() && !schemaLiteral.values().get(0).isBlank()) {
         schema = schemaLiteral.values().get(0);
@@ -48,7 +48,7 @@ final class EntityMappingExtractor {
           AnnotationSupport.literalStrings(table, "name");
       if (!nameLiteral.unresolvedHints().isEmpty()) {
         emitUnresolved(type, table, "name", nameLiteral.unresolvedHints(), collector);
-        return;
+        return java.util.Optional.empty();
       }
       if (!nameLiteral.values().isEmpty() && !nameLiteral.values().get(0).isBlank()) {
         explicitName = nameLiteral.values().get(0);
@@ -70,10 +70,10 @@ final class EntityMappingExtractor {
             attributes,
             List.of(SourceEvidence.at(type.relativePath(), table)),
             collector);
-      } else {
-        emitNotFound(type, table, schema, explicitName, "table_annotation", collector);
+        return java.util.Optional.of(tableKey);
       }
-      return;
+      emitNotFound(type, table, schema, explicitName, "table_annotation", collector);
+      return java.util.Optional.empty();
     }
 
     String derivedName = TextSafety.camelToSnake(type.simpleName());
@@ -94,15 +94,16 @@ final class EntityMappingExtractor {
           attributes,
           evidence,
           collector);
-    } else {
-      emitNotFound(
-          type,
-          table != null ? table : declaration.getName(),
-          schema,
-          derivedName,
-          "naming_strategy",
-          collector);
+      return java.util.Optional.of(tableKey);
     }
+    emitNotFound(
+        type,
+        table != null ? table : declaration.getName(),
+        schema,
+        derivedName,
+        "naming_strategy",
+        collector);
+    return java.util.Optional.empty();
   }
 
   private static void emitMapping(

@@ -11,4 +11,5 @@ public record FactsArtifact(
     List<NodeFact> nodes,
     List<EdgeFact> edges,
     List<HttpCallFact> httpCalls,
-    List<DiagnosticFact> diagnostics) {}
+    List<DiagnosticFact> diagnostics,
+    CoverageFact coverage) {}
