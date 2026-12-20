@@ -43,7 +43,7 @@ Depois das heurísticas determinísticas da F2b (`lombok-accessor`, `record-acce
 
 ## 3. Fixture sintético versionado (`resolution-demo`)
 
-Validação no CI (49 testes no módulo, JaCoCo 85,7% de linhas ≥ 75%) sem rede e sem código da Editalux:
+Validação no CI (49 testes no módulo, JaCoCo 85,6% de linhas (2306/2694) ≥ 75%) sem rede e sem código da Editalux:
 
 - `call_sites` 34 → resolvidas 8, inferidas 13, não resolvidas 6, logging ignorado 2, externas resolvidas 5; `calls_ambiguous_sites` 1; receptor do projeto 21 (resolvidas 8, inferidas 13, não resolvidas 0); implícitas 2.
 - Heurísticas: `lombok-accessor` 6, `record-accessor` 1, `spring-data-crud` 4, `project-receiver-fallback` 2, `logging-ignored` 2, `http-client-pattern` 8 (5 resolvidas + 3 tentativas dinâmicas).
