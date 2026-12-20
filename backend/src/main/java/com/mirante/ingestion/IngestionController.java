@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Submissão de snapshot ZIP autenticada (F3b); execução assíncrona entra na F3d. */
+/** Submissão de snapshot ZIP/GitHub autenticada (F3b/F3c); execução assíncrona pelo worker (F3d). */
 @RestController
 @RequestMapping("/api/projects/{projectId}/snapshots")
 public class IngestionController {

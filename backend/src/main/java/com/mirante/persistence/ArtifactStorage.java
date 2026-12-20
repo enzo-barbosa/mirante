@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
-/** Volume local: snapshots/<id>/ e runs/<id>/facts/<worker>-<versao>.json, com caminho seguro. */
+/** Volume local: snapshots/<id>/, runs/<id>/facts/*.json e tmp/worker/<runId>/ (temp), com caminho seguro. */
 @Service
 public class ArtifactStorage {
 
@@ -117,6 +117,7 @@ public class ArtifactStorage {
     }
     for (UUID runId : runIds) {
       deleteTree(root().resolve("runs").resolve(runId.toString()));
+      deleteTree(workerTempDirectory(runId));
     }
   }
 
@@ -134,6 +135,13 @@ public class ArtifactStorage {
 
   public Path extractionStagingDirectory(UUID snapshotId) {
     return ingestionStagingFile(snapshotId, ".extract");
+  }
+
+  public Path workerTempDirectory(UUID runId) {
+    if (runId == null) {
+      throw new StorageException("ARTIFACT_INVALID", "runId ausente");
+    }
+    return root().resolve("tmp").resolve("worker").resolve(runId.toString());
   }
 
   public void deleteIngestionStaging(UUID snapshotId) {

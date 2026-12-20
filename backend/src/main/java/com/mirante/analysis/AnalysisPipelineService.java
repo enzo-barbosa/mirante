@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
-/** Pipeline F2c: fatos v0 → validação → correlação → fluxos → artefato → publicação atômica. */
+/** Pipeline F2c: fatos v0 → validação → correlação → fluxos → artefato → publicação atômica; prepare/publish reutilizados pelo worker (F3d). */
 @Service
 public class AnalysisPipelineService {
 
@@ -25,6 +25,11 @@ public class AnalysisPipelineService {
   private final ModelCorrelationService correlationService;
   private final ArtifactStorage artifactStorage;
   private final ModelPublicationService publicationService;
+
+  public record PreparedRun(
+      ModelArtifact model,
+      ArtifactStorage.StoredArtifact artifact,
+      Map<String, Object> versions) {}
 
   public AnalysisPipelineService(
       ObjectMapper objectMapper,
@@ -38,46 +43,70 @@ public class AnalysisPipelineService {
   }
 
   public PipelineResult run(UUID runId, String factsJson) {
-    ArtifactStorage.StoredArtifact stored = null;
+    if (factsJson == null
+        || factsJson.getBytes(StandardCharsets.UTF_8).length
+            > ArtifactStorage.MAX_ARTIFACT_BYTES) {
+      publicationService.markFailed(runId, "ARTIFACT_TOO_LARGE", "Fatos ausentes ou acima do limite");
+      return new PipelineResult(runId, false, "ARTIFACT_TOO_LARGE");
+    }
+    PreparedRun prepared = null;
     try {
-      if (factsJson == null
-          || factsJson.getBytes(StandardCharsets.UTF_8).length
-              > ArtifactStorage.MAX_ARTIFACT_BYTES) {
-        publicationService.markFailed(runId, "ARTIFACT_TOO_LARGE", "Fatos ausentes ou acima do limite");
-        return new PipelineResult(runId, false, "ARTIFACT_TOO_LARGE");
-      }
       publicationService.markRunning(runId);
-      FactsArtifact facts;
-      try {
-        facts = objectMapper.readValue(factsJson, FactsArtifact.class);
-      } catch (Exception e) {
-        throw new CorrelationException("FACTS_INVALID", "Fatos inválidos: JSON inválido", e);
-      }
-      FactsValidator.validate(facts);
-      ModelArtifact model = correlationService.correlate(facts);
-      stored =
-          artifactStorage.storeFacts(
-              runId, facts.workerId(), facts.workerVersion(), facts.factsVersion(), factsJson);
-      Map<String, Object> versions = versions(facts);
-      String error = publicationService.publish(runId, model, stored, versions);
+      prepared = prepare(runId, factsJson);
+      String error = publishPrepared(runId, prepared);
       if (error != null) {
-        deleteArtifactQuietly(stored.relPath());
         return new PipelineResult(runId, false, error);
       }
       return new PipelineResult(runId, true, null);
     } catch (StorageException e) {
-      if (stored != null) deleteArtifactQuietly(stored.relPath());
+      discardPrepared(prepared);
       publicationService.markFailed(runId, e.code(), "Falha no armazenamento do artefato");
       return new PipelineResult(runId, false, e.code());
     } catch (CorrelationException e) {
-      if (stored != null) deleteArtifactQuietly(stored.relPath());
+      discardPrepared(prepared);
       publicationService.markFailed(runId, e.code(), e.getMessage());
       return new PipelineResult(runId, false, e.code());
     } catch (RuntimeException e) {
-      if (stored != null) deleteArtifactQuietly(stored.relPath());
+      discardPrepared(prepared);
       publicationService.markFailed(runId, "PIPELINE_FAILED", "Falha no pipeline de análise");
       return new PipelineResult(runId, false, "PIPELINE_FAILED");
     }
+  }
+
+  /** Valida fatos, correlaciona/gera fluxos e grava o artefato de fatos, sem publicar no banco. */
+  public PreparedRun prepare(UUID runId, String factsJson) {
+    if (factsJson == null
+        || factsJson.getBytes(StandardCharsets.UTF_8).length
+            > ArtifactStorage.MAX_ARTIFACT_BYTES) {
+      throw new CorrelationException("ARTIFACT_TOO_LARGE", "Fatos ausentes ou acima do limite");
+    }
+    FactsArtifact facts;
+    try {
+      facts = objectMapper.readValue(factsJson, FactsArtifact.class);
+    } catch (Exception e) {
+      throw new CorrelationException("FACTS_INVALID", "Fatos inválidos: JSON inválido", e);
+    }
+    FactsValidator.validate(facts);
+    ModelArtifact model = correlationService.correlate(facts);
+    ArtifactStorage.StoredArtifact stored =
+        artifactStorage.storeFacts(
+            runId, facts.workerId(), facts.workerVersion(), facts.factsVersion(), factsJson);
+    return new PreparedRun(model, stored, versions(facts));
+  }
+
+  /** Publica o modelo atomicamente; em erro remove o artefato de fatos recém-gravado. */
+  public String publishPrepared(UUID runId, PreparedRun prepared) {
+    String error =
+        publicationService.publish(
+            runId, prepared.model(), prepared.artifact(), prepared.versions());
+    if (error != null) {
+      deleteArtifactQuietly(prepared.artifact().relPath());
+    }
+    return error;
+  }
+
+  public void discardPrepared(PreparedRun prepared) {
+    if (prepared != null) deleteArtifactQuietly(prepared.artifact().relPath());
   }
 
   private void deleteArtifactQuietly(String relPath) {

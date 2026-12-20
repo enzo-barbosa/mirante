@@ -62,6 +62,7 @@ public class AnalysisRun {
     this.id = id;
     this.snapshotId = snapshotId;
     this.status = "queued";
+    this.stage = "queued";
     this.progress = 0;
     this.createdAt = createdAt;
     this.updatedAt = createdAt;
