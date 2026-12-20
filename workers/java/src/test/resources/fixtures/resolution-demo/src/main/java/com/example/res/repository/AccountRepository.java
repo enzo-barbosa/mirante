@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 public interface AccountRepository extends JpaRepository<Account, Long> {
   List<Account> findByName(String name);
 
-  @Query("select a from Account a where a.name = :name")
+  @Query("/* consulta */ select a from Account a where a.name = :name")
   List<Account> findActive();
 
   @Query(value = "delete from account where id = ?1", nativeQuery = true)

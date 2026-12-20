@@ -385,13 +385,30 @@ final class CallResolutionAnalyzer {
     return false;
   }
 
-  private static final Pattern FIRST_WORD =
-      Pattern.compile("(?is)^\\s*(?:/\\*.*?\\*/\\s*|--[^\\n]*\\n\\s*)*([a-zA-Z]+)");
-
   private static String queryOperation(String query) {
-    Matcher matcher = FIRST_WORD.matcher(query);
-    if (!matcher.find()) return "none";
-    return switch (matcher.group(1).toUpperCase(java.util.Locale.ROOT)) {
+    if (query == null) return "none";
+    int index = 0;
+    int length = query.length();
+    while (index < length) {
+      while (index < length && Character.isWhitespace(query.charAt(index))) index++;
+      if (query.startsWith("/*", index)) {
+        int end = query.indexOf("*/", index + 2);
+        if (end < 0) return "none";
+        index = end + 2;
+        continue;
+      }
+      if (query.startsWith("--", index)) {
+        int newline = query.indexOf('\n', index + 2);
+        if (newline < 0) return "none";
+        index = newline + 1;
+        continue;
+      }
+      break;
+    }
+    int start = index;
+    while (index < length && Character.isLetter(query.charAt(index))) index++;
+    String word = query.substring(start, index).toUpperCase(java.util.Locale.ROOT);
+    return switch (word) {
       case "SELECT", "FROM", "WITH" -> "select";
       case "INSERT" -> "insert";
       case "UPDATE" -> "update";
