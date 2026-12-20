@@ -222,6 +222,55 @@ export interface SearchResult {
   items: NodeSummary[]
 }
 
+export interface FlowSummary {
+  key: string
+  entryNodeKey: string
+  scope: string
+  builderVersion: string
+  truncated: boolean
+  stepCount: number
+  entryNode: NodeSummary
+}
+
+export interface Flows {
+  total: number
+  items: FlowSummary[]
+}
+
+export interface FlowEdgeSummary {
+  key: string
+  kind: string
+  fromKey: string
+  toKey: string
+  discriminator: string | null
+  derivation: string
+  attributes: Record<string, unknown>
+}
+
+export interface FlowStepView {
+  stepKey: string
+  parentStepKey: string | null
+  nodeKey: string
+  viaEdgeKey: string | null
+  depth: number
+  branchIndex: number
+  isPrimary: boolean
+  cycleTargetStepKey: string | null
+  node: NodeSummary
+  viaEdge: FlowEdgeSummary | null
+}
+
+export interface FlowDetail {
+  key: string
+  entryNodeKey: string
+  scope: string
+  builderVersion: string
+  truncated: boolean
+  stepCount: number
+  entryNode: NodeSummary
+  steps: FlowStepView[]
+}
+
 export interface SnippetLine {
   line: number
   text: string
@@ -415,6 +464,13 @@ export const api = {
         q,
         limit: options.limit,
       }),
+      { signal },
+    ),
+  flows: (runId: string, signal?: AbortSignal) =>
+    request<Flows>(`/api/runs/${encodeURIComponent(runId)}/flows`, { signal }),
+  flowDetail: (runId: string, key: string, signal?: AbortSignal) =>
+    request<FlowDetail>(
+      withQuery(`/api/runs/${encodeURIComponent(runId)}/flows/detail`, { key }),
       { signal },
     ),
   snippet: (

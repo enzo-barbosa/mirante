@@ -76,7 +76,7 @@ export function buildElkGraph(request: LayoutRequest): ElkNode {
       'elk.layered.spacing.nodeNodeBetweenLayers': '56',
       'elk.spacing.nodeNode': '32',
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
       'elk.padding': '[top=24,left=24,bottom=24,right=24]',
       'elk.randomSeed': '1',
     },

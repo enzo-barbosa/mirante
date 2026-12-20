@@ -8,6 +8,7 @@
   --surface: #111b2e;
   --surface-2: #17243b;
   --border: #2a3a55;
+  --border-strong: #526888;
   --text: #e6edf7;
   --muted: #9fb0c8;
   --accent: #38bdf8;
@@ -278,7 +279,7 @@ p {
 
 .field input {
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 0.55rem 0.65rem;
   color: var(--text);
@@ -541,7 +542,7 @@ p {
 
 .field select {
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 0.55rem 0.65rem;
   color: var(--text);
@@ -781,7 +782,7 @@ p {
 
 .graph-node__sublabel {
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -793,7 +794,7 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   font-weight: 700;
   padding: 0.1rem 0.35rem;
   border-radius: 999px;
@@ -1109,6 +1110,91 @@ p {
 
 .search-result__key {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.flow-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.flow-list__item {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.flow-list__item:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.flow-list__item--active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.flow-list__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flow-step-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.flow-step {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0.65rem 0.75rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.flow-step:hover {
+  border-color: var(--accent);
+}
+
+.flow-step--selected {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.flow-step span {
+  overflow-wrap: anywhere;
+}
+
+.flow-step__title {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (max-width: 920px) {

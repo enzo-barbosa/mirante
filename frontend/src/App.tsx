@@ -31,6 +31,32 @@ function AppRoutes() {
     if (user && route.name === 'login') navigate('/', { replace: true })
   }, [loading, user, route.name, navigate])
 
+  useEffect(() => {
+    let title = 'Mirante'
+    if (loading) {
+      title = 'Carregando — Mirante'
+    } else if (!user) {
+      title = 'Entrar — Mirante'
+    } else if (route.name === 'login') {
+      title = 'Redirecionando — Mirante'
+    } else if (route.name === 'dashboard') {
+      title = 'Projetos — Mirante'
+    } else if (route.name === 'project') {
+      title = 'Projeto — Mirante'
+    } else if (route.name === 'run') {
+      const section =
+        route.section === 'architecture'
+          ? 'Arquitetura'
+          : route.section === 'flows'
+            ? 'Fluxos'
+            : 'Achados'
+      title = `${section} — Análise — Mirante`
+    } else {
+      title = 'Página não encontrada — Mirante'
+    }
+    document.title = title
+  }, [loading, user, route])
+
   if (loading) {
     return (
       <main className="auth-page">

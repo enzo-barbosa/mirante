@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { NodeSummary, SearchResult } from '../api/client'
 import { nodeKindLabel } from '../lib/graphModel'
@@ -17,6 +17,9 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const wasOpenRef = useRef(false)
   const controllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -33,9 +36,39 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
   }, [])
 
   useEffect(() => {
-    if (!open) return
-    inputRef.current?.focus()
+    if (open) {
+      wasOpenRef.current = true
+      inputRef.current?.focus()
+      return
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false
+      triggerRef.current?.focus()
+    }
   }, [open])
+
+  const trapTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return
+    const container = dialogRef.current
+    if (!container) return
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    )
+    if (focusables.length === 0) return
+    const currentIndex = focusables.indexOf(document.activeElement as HTMLElement)
+    let nextIndex: number
+    if (currentIndex === -1) {
+      nextIndex = event.shiftKey ? focusables.length - 1 : 0
+    } else if (event.shiftKey) {
+      nextIndex = (currentIndex - 1 + focusables.length) % focusables.length
+    } else {
+      nextIndex = (currentIndex + 1) % focusables.length
+    }
+    event.preventDefault()
+    focusables[nextIndex]?.focus()
+  }
 
   useEffect(
     () => () => {
@@ -83,6 +116,7 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className="button button--secondary"
         onClick={() => setOpen(true)}
@@ -99,10 +133,13 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
           }}
         >
           <div
+            ref={dialogRef}
             className="dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="model-search-title"
+            aria-describedby="model-search-hint"
+            onKeyDown={trapTab}
           >
             <div className="dialog__header">
               <h2 id="model-search-title">Busca global no modelo</h2>
@@ -114,6 +151,10 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
                 Fechar busca
               </button>
             </div>
+            <p id="model-search-hint" className="visually-hidden">
+              Busque nós pelo nome, qualifiedName ou chave. Use Ctrl+K para abrir ou fechar e Esc
+              para fechar.
+            </p>
             <form className="inline-form" onSubmit={onSubmit}>
               <label className="field">
                 <span>Termo de busca</span>
