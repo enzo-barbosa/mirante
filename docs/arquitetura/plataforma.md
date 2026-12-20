@@ -48,10 +48,31 @@ Dono do contrato de **contas Google, sessão no servidor, CSRF, perfis de login,
 | Rota | Contrato |
 |---|---|
 | `GET /api/projects` | Autenticado; 200 `{"items":[{"id","name","createdAt"}]}` somente do dono, em ordem estável de criação/`id`. |
+| `GET /api/projects` | Autenticado; 200 `{"items":[{"id","name","createdAt"}]}` somente do dono, em ordem estável de criação/`id`. |
+| `GET /api/projects/{projectId}` | Dono → 200 `{"id","name","createdAt","runs":[{"runId","snapshotId","sourceType","sourceRef","snapshotStatus","status","stage","progress","error":{"code","message"}\|null,"createdAt","startedAt","finishedAt","updatedAt"}]}`; runs em ordem `created_at DESC, id DESC`; projeto ausente/de terceiro → 404 `PROJECT_NOT_FOUND`; anônimo 401. |
 | `POST /api/projects` | Body `{"name"}`; `name` sofre trim, exige 1..80 caracteres sem controle; 201 `ProjectView`. Limite de **5 projetos por usuário** (com lock da linha do usuário na criação) → 409 `PROJECT_LIMIT_REACHED`. |
 | `DELETE /api/projects/{projectId}` | Dono → 204; projeto ausente ou de terceiro → 404 `PROJECT_NOT_FOUND`. A exclusão apaga em cascata no banco (snapshots/runs/modelo/artefatos/cobertura) e remove `snapshots/<snapshotId>`, `runs/<runId>` e `tmp/worker/<runId>` do volume após o commit; falha de volume é registrada sem detalhes e o órfão entra na limpeza da F3e. |
 
 `createdAt` é serializado em ISO-8601 UTC. UUID inválido/JSON malformado/nome inválido → 400 `INVALID_PARAMETER`.
+
+### 5.1 Limites/uso do dashboard (F4a)
+
+`GET /api/account/limits` (autenticado; somente o próprio uso) → 200:
+
+```json
+{
+  "projects": 1,
+  "maxProjects": 5,
+  "activeRuns": 0,
+  "maxActiveRunsPerUser": 1,
+  "queuedRuns": 0,
+  "maxQueueSize": 10,
+  "storageUsedBytes": 0,
+  "maxStorageBytesPerUser": 262144000
+}
+```
+
+`activeRuns` conta runs `queued`/`running` do dono; `queuedRuns` é a fila global `queued`; `storageUsedBytes` usa o cálculo real da §6.7; os limites vêm de `app.limits`/`ProjectService.MAX_PROJECTS_PER_USER`. Anônimo → 401 `UNAUTHENTICATED`.
 
 ## 6. Fila, worker e execução (F3d)
 
@@ -174,7 +195,7 @@ Erros de execução do worker/ingestão não são respostas HTTP de submissão: 
 ## 9. Schema e testes críticos
 
 - **Migração `V4__run_lifecycle.sql` (F3e-1):** adiciona `cancelled` ao CHECK de `analysis_run.status`, cria `heartbeat_at` e `cancel_requested_at` (nullable) e o índice `(status, finished_at)` para retenção; `AnalysisRun` mapeia os campos e `AnalysisRunRepository.findByIdForUpdate` usa lock pessimista na publicação. **F3e-2 não cria schema/migração**; usa o índice de V4 para a retenção. `model v0`/`facts v0` não mudam.
-- **`PlatformIntegrationTest`:** login local cria/atualiza `app_user` e sessão JDBC (atributos persistidos), cookie/CSRF, logout invalida sessão; projetos validam nome/limite 5, isolamento entre dois usuários, exclusão cascata + diretórios; anônimo 401 e terceiro 404 em todos os endpoints de run, dono vê 409 nas rotas F2 e 200 em `/status` para run `queued`.
+- **`PlatformIntegrationTest`:** login local cria/atualiza `app_user` e sessão JDBC (atributos persistidos), cookie/CSRF, logout invalida sessão; projetos validam nome/limite 5, isolamento entre dois usuários, exclusão cascata + diretórios; `GET /api/projects/{projectId}` lista runs do dono em ordem estável (origem/snapshot/status/estágio/progresso/erro/timestamps) e 404 para terceiro; `GET /api/account/limits` retorna uso/limites próprios e 401 anônimo; anônimo 401 e terceiro 404 em todos os endpoints de run, dono vê 409 nas rotas F2 e 200 em `/status` para run `queued`.
 - **`ProductionSecurityProfileTest`:** perfil `prod` sem beans de login local, cookie `Secure`/`HttpOnly`/`SameSite=Lax`, redirect Google configurado e `/api/auth/me` anônimo 401.
 - **`GoogleOAuth2UserServiceTest`:** mapeamento `sub/email/name` para conta/principal e rejeição de userinfo sem `sub`.
 - **Fila/worker (F3d/F3e-1):** `RunStateServiceIntegrationTest` cobre claim FIFO/atômico, `SKIP LOCKED` com transação concorrente, `updateStage` só em `running`, heartbeat e `shouldStop`; `RunQueueIntegrationTest` cobre ZIP/GitHub via API → worker Java real → `succeeded`/modelo/artefato, falhas de ingestão/worker → `failed` sem modelo, limpeza de `tmp/worker` e `/status` owner-only (401/404/400); `WorkerProcessRunnerTest` cobre jar real em fixture, argumentos fixos, ambiente sanitizado, stdin fechado, timeout, cancelamento real/heartbeat, jar/ambiente ausentes, exit ≠ 0, saída >64 MiB e cleanup; `RunExecutionServiceTest`/`RunQueueWorkerTest` cobrem estágios, ramos de falha/cancelamento, logs de ciclo de vida sem payload, retorno `processNext()` e scheduler aguardando recovery; `RunLifecycleIntegrationTest` cobre `POST /cancel` (queued/running real/idempotente/terminal/ownership/CSRF), morte do subprocesso e recuperação de `running` com cleanup de parciais; `PersistenceIntegrationTest` cobre publicação abortada por cancelamento (`RUN_CANCELLED`/`cancelled`) e `markFailed` protegido.

@@ -354,6 +354,141 @@ class PlatformIntegrationTest {
   }
 
   @Test
+  void projectDetailListsRunsAndAccountLimitsAreOwnerScoped() throws Exception {
+    TestClient anonymous = new TestClient();
+    assertError(
+        anonymous.get("/api/projects/" + UUID.randomUUID()), 401, "UNAUTHENTICATED");
+    assertError(anonymous.get("/api/account/limits"), 401, "UNAUTHENTICATED");
+
+    TestClient alice = new TestClient();
+    login(alice, "f4a-" + UUID.randomUUID() + "@example.com", "Alice");
+    String aliceCsrf = csrf(alice);
+    UUID projectId = createProject(alice, aliceCsrf, "Projeto F4a");
+    Instant now = Instant.now();
+
+    UUID oldSnapshotId = UUID.randomUUID();
+    snapshots.save(
+        new Snapshot(
+            oldSnapshotId,
+            projectId,
+            "zip",
+            "old.zip",
+            "zip:old",
+            "old",
+            "ready",
+            "snapshots/" + oldSnapshotId,
+            now.minusSeconds(60),
+            now.minusSeconds(60)));
+    UUID oldRunId = UUID.randomUUID();
+    AnalysisRun oldRun = new AnalysisRun(oldRunId, oldSnapshotId, now.minusSeconds(60));
+    oldRun.status = "succeeded";
+    oldRun.stage = "published";
+    oldRun.progress = 100;
+    oldRun.startedAt = now.minusSeconds(59);
+    oldRun.finishedAt = now.minusSeconds(50);
+    runs.save(oldRun);
+
+    UUID failedSnapshotId = UUID.randomUUID();
+    snapshots.save(
+        new Snapshot(
+            failedSnapshotId,
+            projectId,
+            "github",
+            "https://github.com/octo/Broken",
+            "https://github.com/octo/Broken",
+            null,
+            "failed",
+            "snapshots/" + failedSnapshotId,
+            now.minusSeconds(30),
+            now.minusSeconds(30)));
+    UUID failedRunId = UUID.randomUUID();
+    AnalysisRun failedRun = new AnalysisRun(failedRunId, failedSnapshotId, now.minusSeconds(30));
+    failedRun.status = "failed";
+    failedRun.stage = "failed";
+    failedRun.progress = 10;
+    failedRun.errorCode = "REPOSITORY_NOT_FOUND";
+    failedRun.errorMessage = "Repositório não encontrado";
+    failedRun.finishedAt = now.minusSeconds(25);
+    runs.save(failedRun);
+
+    UUID activeSnapshotId = UUID.randomUUID();
+    snapshots.save(
+        new Snapshot(
+            activeSnapshotId,
+            projectId,
+            "zip",
+            "active.zip",
+            "zip:active",
+            "active",
+            "pending",
+            "snapshots/" + activeSnapshotId,
+            now,
+            now));
+    UUID activeRunId = UUID.randomUUID();
+    AnalysisRun activeRun = new AnalysisRun(activeRunId, activeSnapshotId, now);
+    activeRun.status = "running";
+    activeRun.stage = "parsing";
+    activeRun.progress = 30;
+    activeRun.startedAt = now;
+    runs.save(activeRun);
+
+    HttpResponse<String> detail = alice.get("/api/projects/" + projectId);
+    assertThat(detail.statusCode()).isEqualTo(200);
+    JsonNode body = json(detail);
+    assertThat(body.path("id").asString()).isEqualTo(projectId.toString());
+    assertThat(body.path("name").asString()).isEqualTo("Projeto F4a");
+    assertThat(body.path("createdAt").asString()).isNotBlank();
+    assertThat(body.path("runs")).hasSize(3);
+    JsonNode newest = body.path("runs").get(0);
+    assertThat(newest.path("runId").asString()).isEqualTo(activeRunId.toString());
+    assertThat(newest.path("snapshotId").asString()).isEqualTo(activeSnapshotId.toString());
+    assertThat(newest.path("sourceType").asString()).isEqualTo("zip");
+    assertThat(newest.path("sourceRef").asString()).isEqualTo("active.zip");
+    assertThat(newest.path("snapshotStatus").asString()).isEqualTo("pending");
+    assertThat(newest.path("status").asString()).isEqualTo("running");
+    assertThat(newest.path("stage").asString()).isEqualTo("parsing");
+    assertThat(newest.path("progress").asInt()).isEqualTo(30);
+    assertThat(newest.path("error").isNull()).isTrue();
+    assertThat(newest.path("startedAt").asString()).isNotBlank();
+    JsonNode failed = body.path("runs").get(1);
+    assertThat(failed.path("runId").asString()).isEqualTo(failedRunId.toString());
+    assertThat(failed.path("sourceType").asString()).isEqualTo("github");
+    assertThat(failed.path("sourceRef").asString()).isEqualTo("https://github.com/octo/Broken");
+    assertThat(failed.path("error").path("code").asString())
+        .isEqualTo("REPOSITORY_NOT_FOUND");
+    assertThat(failed.path("error").path("message").asString()).isNotBlank();
+    JsonNode oldest = body.path("runs").get(2);
+    assertThat(oldest.path("runId").asString()).isEqualTo(oldRunId.toString());
+    assertThat(oldest.path("status").asString()).isEqualTo("succeeded");
+    assertThat(oldest.path("progress").asInt()).isEqualTo(100);
+
+    Long expectedQueue =
+        jdbc.sql("SELECT count(*) FROM analysis_run WHERE status = 'queued'")
+            .query(Long.class)
+            .single();
+    HttpResponse<String> limits = alice.get("/api/account/limits");
+    assertThat(limits.statusCode()).isEqualTo(200);
+    JsonNode limitsBody = json(limits);
+    assertThat(limitsBody.path("projects").asInt()).isEqualTo(1);
+    assertThat(limitsBody.path("maxProjects").asInt()).isEqualTo(5);
+    assertThat(limitsBody.path("activeRuns").asInt()).isEqualTo(1);
+    assertThat(limitsBody.path("maxActiveRunsPerUser").asInt()).isEqualTo(1);
+    assertThat(limitsBody.path("queuedRuns").asInt()).isEqualTo(expectedQueue.intValue());
+    assertThat(limitsBody.path("maxQueueSize").asInt()).isEqualTo(10);
+    assertThat(limitsBody.path("storageUsedBytes").asLong()).isZero();
+    assertThat(limitsBody.path("maxStorageBytesPerUser").asLong()).isEqualTo(262144000L);
+
+    TestClient bob = new TestClient();
+    login(bob, "f4a-bob-" + UUID.randomUUID() + "@example.com", "Bob");
+    assertError(bob.get("/api/projects/" + projectId), 404, "PROJECT_NOT_FOUND");
+    assertError(
+        bob.get("/api/projects/" + UUID.randomUUID()), 404, "PROJECT_NOT_FOUND");
+    JsonNode bobLimits = json(bob.get("/api/account/limits"));
+    assertThat(bobLimits.path("projects").asInt()).isZero();
+    assertThat(bobLimits.path("activeRuns").asInt()).isZero();
+  }
+
+  @Test
   void googleAccountUpsertUsesSubAndUpdatesProfile() {
     String suffix = UUID.randomUUID().toString();
     String sub = "google-" + suffix;

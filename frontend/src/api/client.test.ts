@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError, readCookie } from './client'
+
+function response(status: number, body?: unknown): Response {
+  const text = body === undefined ? '' : JSON.stringify(body)
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => text,
+  } as Response
+}
+
+function mockFetch(responder: () => Response) {
+  return vi.fn(async (...args: Parameters<typeof fetch>) => {
+    void args
+    return responder()
+  })
+}
+
+describe('api client', () => {
+  beforeEach(() => {
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('faz GET same-origin com Accept JSON e lê o corpo', async () => {
+    const fetchMock = mockFetch(() =>
+      response(200, { id: 'u1', email: 'a@example.com', displayName: 'Alice' }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = await api.me()
+
+    expect(user.email).toBe('a@example.com')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/me',
+      expect.objectContaining({
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      }),
+    )
+  })
+
+  it('envia X-XSRF-TOKEN em mutações e JSON no corpo', async () => {
+    document.cookie = 'XSRF-TOKEN=token%2Babc; path=/'
+    expect(readCookie('XSRF-TOKEN')).toBe('token+abc')
+    const fetchMock = mockFetch(() =>
+      response(201, { id: 'p1', name: 'Projeto', createdAt: 'x' }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.createProject('Projeto')
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(init.method).toBe('POST')
+    expect(init.headers).toMatchObject({
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-XSRF-TOKEN': 'token+abc',
+    })
+    expect(init.body).toBe(JSON.stringify({ name: 'Projeto' }))
+  })
+
+  it('envia multipart sem Content-Type manual e com CSRF', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf; path=/'
+    const fetchMock = mockFetch(() =>
+      response(202, { snapshotId: 's1', runId: 'r1', status: 'queued' }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const file = new File(['zip'], 'sample.zip', { type: 'application/zip' })
+
+    await api.uploadZip('p1', file)
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(init.method).toBe('POST')
+    expect(init.body).toBeInstanceOf(FormData)
+    expect((init.body as FormData).get('file')).toBe(file)
+    expect(init.headers).toMatchObject({ 'X-XSRF-TOKEN': 'csrf' })
+    expect(init.headers).not.toHaveProperty('Content-Type')
+  })
+
+  it('converte envelope de erro em ApiError estável', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        response(409, {
+          error: { code: 'ACTIVE_RUN_LIMIT_REACHED', message: 'Limite atingido' },
+        }),
+      ),
+    )
+
+    await expect(api.submitGithub('p1', 'https://github.com/o/r')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      code: 'ACTIVE_RUN_LIMIT_REACHED',
+      message: 'Limite atingido',
+    })
+  })
+
+  it('trata 204, 401 e falha de rede', async () => {
+    const unauthorized = vi.fn()
+    window.addEventListener('mirante:unauthorized', unauthorized)
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(response(204))
+        .mockResolvedValueOnce(response(401, { error: { code: 'UNAUTHENTICATED', message: 'Sessão' } }))
+        .mockRejectedValueOnce(new TypeError('network')),
+    )
+
+    await expect(api.logout()).resolves.toBeUndefined()
+    await expect(api.me()).rejects.toBeInstanceOf(ApiError)
+    expect(unauthorized).toHaveBeenCalledTimes(1)
+    await expect(api.listProjects()).rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 })
+    window.removeEventListener('mirante:unauthorized', unauthorized)
+  })
+})

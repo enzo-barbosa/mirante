@@ -5,6 +5,7 @@ import com.mirante.persistence.ArtifactStorage;
 import com.mirante.persistence.entity.Project;
 import com.mirante.persistence.repository.ProjectRepository;
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -47,6 +48,68 @@ public class ProjectService {
             .map(ProjectService::view)
             .toList();
     return new PlatformDtos.ProjectList(items);
+  }
+
+  public PlatformDtos.ProjectDetail detail(UUID ownerId, UUID projectId) {
+    List<PlatformDtos.ProjectView> projects =
+        jdbc.sql(
+                """
+                SELECT id, name, created_at
+                FROM project
+                WHERE id = :projectId AND owner_id = :ownerId
+                """)
+            .param("projectId", projectId)
+            .param("ownerId", ownerId)
+            .query(
+                (rs, rowNum) ->
+                    new PlatformDtos.ProjectView(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getTimestamp("created_at").toInstant()))
+            .list();
+    if (projects.isEmpty()) throw projectNotFound();
+    List<PlatformDtos.ProjectRunView> runs =
+        jdbc.sql(
+                """
+                SELECT r.id AS run_id, r.snapshot_id, s.source_type, s.source_ref,
+                  s.status AS snapshot_status, r.status, r.stage, r.progress,
+                  r.error_code, r.error_message, r.created_at, r.started_at,
+                  r.finished_at, r.updated_at
+                FROM analysis_run r
+                JOIN snapshot s ON s.id = r.snapshot_id
+                WHERE s.project_id = :projectId
+                ORDER BY r.created_at DESC, r.id DESC
+                """)
+            .param("projectId", projectId)
+            .query(
+                (rs, rowNum) ->
+                    new PlatformDtos.ProjectRunView(
+                        rs.getObject("run_id", UUID.class),
+                        rs.getObject("snapshot_id", UUID.class),
+                        rs.getString("source_type"),
+                        rs.getString("source_ref"),
+                        rs.getString("snapshot_status"),
+                        rs.getString("status"),
+                        rs.getString("stage"),
+                        rs.getInt("progress"),
+                        rs.getString("error_code") == null
+                            ? null
+                            : new PlatformDtos.RunErrorView(
+                                rs.getString("error_code"),
+                                rs.getString("error_message") == null
+                                    ? ""
+                                    : rs.getString("error_message")),
+                        rs.getTimestamp("created_at").toInstant(),
+                        instantOrNull(rs.getTimestamp("started_at")),
+                        instantOrNull(rs.getTimestamp("finished_at")),
+                        rs.getTimestamp("updated_at").toInstant()))
+            .list();
+    return new PlatformDtos.ProjectDetail(
+        projects.get(0).id(), projects.get(0).name(), projects.get(0).createdAt(), runs);
+  }
+
+  private static Instant instantOrNull(Timestamp timestamp) {
+    return timestamp == null ? null : timestamp.toInstant();
   }
 
   public PlatformDtos.ProjectView create(UUID ownerId, String rawName) {

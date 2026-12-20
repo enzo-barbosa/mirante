@@ -30,6 +30,12 @@ public class ProjectController {
     return service.list(currentUser.requireUserId(authentication));
   }
 
+  @GetMapping("/{projectId}")
+  public PlatformDtos.ProjectDetail detail(
+      Authentication authentication, @PathVariable UUID projectId) {
+    return service.detail(currentUser.requireUserId(authentication), projectId);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public PlatformDtos.ProjectView create(

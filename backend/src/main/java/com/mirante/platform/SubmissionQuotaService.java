@@ -90,6 +90,10 @@ public class SubmissionQuotaService {
         .list();
   }
 
+  public long storageUsageBytes(UUID ownerId) {
+    return usageBytes(ownerId);
+  }
+
   private long usageBytes(UUID ownerId) {
     long total = 0;
     List<UUID> snapshotIds =
