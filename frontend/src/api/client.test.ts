@@ -102,6 +102,49 @@ describe('api client', () => {
     })
   })
 
+  it('consulta visões, nós, evidências e busca com query codificada e sinal', async () => {
+    const fetchMock = mockFetch(() => response(200, {}))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+
+    await api.runSummary('r 1', controller.signal)
+    await api.overview('r 1')
+    await api.moduleMap('r 1', 'module:maven:x', {
+      expand: 'type:java:Foo#f(a/b)',
+      limit: 50,
+    })
+    await api.node('r 1', 'function:java:Foo#m()')
+    await api.neighbors('r 1', 'type:java:Foo', {
+      direction: 'out',
+      kind: 'calls',
+      limit: 10,
+    })
+    await api.search('r 1', 'place', { limit: 5 })
+    await api.snippet('r 1', 'ev-1', { contextLines: 2, maxLines: 10 })
+
+    const urls = fetchMock.mock.calls.map(([input]) => input)
+    expect(urls).toEqual([
+      '/api/runs/r%201',
+      '/api/runs/r%201/overview',
+      '/api/runs/r%201/module-map?key=module%3Amaven%3Ax&expand=type%3Ajava%3AFoo%23f%28a%2Fb%29&limit=50',
+      '/api/runs/r%201/node?key=function%3Ajava%3AFoo%23m%28%29',
+      '/api/runs/r%201/neighbors?key=type%3Ajava%3AFoo&direction=out&kind=calls&limit=10',
+      '/api/runs/r%201/search?q=place&limit=5',
+      '/api/runs/r%201/evidence/ev-1/snippet?contextLines=2&maxLines=10',
+    ])
+    const firstInit = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(firstInit.signal).toBe(controller.signal)
+  })
+
+  it('propaga abort em vez de converter em erro de rede', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const abortError = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(abortError)))
+
+    await expect(api.runSummary('r1', controller.signal)).rejects.toBe(abortError)
+  })
+
   it('trata 204, 401 e falha de rede', async () => {
     const unauthorized = vi.fn()
     window.addEventListener('mirante:unauthorized', unauthorized)

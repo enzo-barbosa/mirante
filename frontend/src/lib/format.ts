@@ -28,3 +28,14 @@ export const STATUS_LABELS: Record<string, string> = {
   failed: 'Falhou',
   cancelled: 'Cancelada',
 }
+
+export const DERIVATION_LABELS: Record<string, string> = {
+  direct: 'direta',
+  resolved: 'resolvida',
+  inferred: 'inferida',
+  observed_runtime: 'runtime',
+}
+
+export function derivationLabel(value: string): string {
+  return DERIVATION_LABELS[value] ?? value
+}
