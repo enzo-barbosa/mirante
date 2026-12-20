@@ -149,6 +149,36 @@ class ApiIntegrationTest {
     assertThat(overview.path("byKind").path("module").asInt()).isEqualTo(1);
     assertThat(overview.path("byKind").path("external_service").asInt()).isEqualTo(1);
     assertThat(overview.path("byLayer").path("backend.module").asInt()).isEqualTo(1);
+    assertThat(overview.path("destinationsTruncated").asBoolean()).isFalse();
+    assertThat(overview.path("destinations")).hasSize(2);
+    JsonNode externalDestination = overview.path("destinations").get(0);
+    assertThat(externalDestination.path("key").asString())
+        .isEqualTo("external_service:http:https://payments.example.com");
+    assertThat(externalDestination.path("kind").asString()).isEqualTo("external_service");
+    assertThat(externalDestination.path("name").asString()).isEqualTo("payments.example.com");
+    assertThat(externalDestination.path("layer").asString()).isEqualTo("external");
+    JsonNode tableDestination = overview.path("destinations").get(1);
+    assertThat(tableDestination.path("key").asString()).isEqualTo("table:postgres:public.orders");
+    assertThat(tableDestination.path("kind").asString()).isEqualTo("table");
+    assertThat(tableDestination.path("name").asString()).isEqualTo("orders");
+    assertThat(tableDestination.path("layer").asString()).isEqualTo("backend.table");
+    assertThat(overview.path("aggregatedEdgesTruncated").asBoolean()).isFalse();
+    assertThat(overview.path("aggregatedEdges")).hasSize(3);
+    JsonNode externalEdge = overview.path("aggregatedEdges").get(0);
+    assertThat(externalEdge.path("fromKey").asString())
+        .isEqualTo("module:maven:com.example:shop");
+    assertThat(externalEdge.path("toKey").asString())
+        .isEqualTo("external_service:http:https://payments.example.com");
+    assertThat(externalEdge.path("kind").asString()).isEqualTo("calls_external");
+    assertThat(externalEdge.path("count").asInt()).isEqualTo(1);
+    JsonNode mapsToEdge = overview.path("aggregatedEdges").get(1);
+    assertThat(mapsToEdge.path("toKey").asString()).isEqualTo("table:postgres:public.orders");
+    assertThat(mapsToEdge.path("kind").asString()).isEqualTo("maps_to");
+    assertThat(mapsToEdge.path("count").asInt()).isEqualTo(1);
+    JsonNode writesEdge = overview.path("aggregatedEdges").get(2);
+    assertThat(writesEdge.path("toKey").asString()).isEqualTo("table:postgres:public.orders");
+    assertThat(writesEdge.path("kind").asString()).isEqualTo("writes");
+    assertThat(writesEdge.path("count").asInt()).isEqualTo(1);
 
     HttpResponse<String> nodeResponse =
         get("/api/runs/" + seed.runId() + "/node?key=" + encode(NODE_PLACE_IMPL));
@@ -193,6 +223,144 @@ class ApiIntegrationTest {
     assertThat(findings.path("total").asInt()).isZero();
     assertThat(findings.path("items").isArray()).isTrue();
     assertThat(findings.path("items")).isEmpty();
+  }
+
+  @Test
+  void moduleMapGroupsTypesSurroundingAndExpandsFunctionsWithLimits() throws Exception {
+    Seed seed = seedWithPipeline();
+    String base = "/api/runs/" + seed.runId() + "/module-map";
+    String moduleKey = "module:maven:com.example:shop";
+
+    HttpResponse<String> response = get(base + "?key=" + encode(moduleKey));
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode map = json(response);
+    assertThat(map.path("module").path("key").asString()).isEqualTo(moduleKey);
+    assertThat(map.path("module").path("kind").asString()).isEqualTo("module");
+    assertThat(map.path("module").path("name").asString()).isEqualTo("shop");
+    assertThat(map.path("module").path("qualifiedName").asString())
+        .isEqualTo("com.example:shop");
+    assertThat(map.path("module").path("layer").asString()).isEqualTo("backend.module");
+
+    assertThat(map.path("groups")).hasSize(4);
+    JsonNode controllerGroup = map.path("groups").get(0);
+    assertThat(controllerGroup.path("layer").asString()).isEqualTo("backend.controller");
+    assertThat(controllerGroup.path("stereotype").asString()).isEqualTo("controller");
+    assertThat(controllerGroup.path("count").asInt()).isEqualTo(1);
+    assertThat(controllerGroup.path("truncated").asBoolean()).isFalse();
+    assertThat(controllerGroup.path("nodes")).hasSize(1);
+    assertThat(controllerGroup.path("nodes").get(0).path("key").asString())
+        .isEqualTo("type:java:com.example.shop.web.OrderController");
+
+    JsonNode entityGroup = map.path("groups").get(1);
+    assertThat(entityGroup.path("layer").asString()).isEqualTo("backend.entity");
+    assertThat(entityGroup.path("stereotype").asString()).isEqualTo("entity");
+    assertThat(entityGroup.path("nodes").get(0).path("key").asString())
+        .isEqualTo("type:java:com.example.shop.domain.Order");
+
+    JsonNode repositoryGroup = map.path("groups").get(2);
+    assertThat(repositoryGroup.path("layer").asString()).isEqualTo("backend.repository");
+    assertThat(repositoryGroup.path("stereotype").asString()).isEqualTo("repository");
+    assertThat(repositoryGroup.path("nodes").get(0).path("key").asString())
+        .isEqualTo("type:java:com.example.shop.repository.OrderRepository");
+
+    JsonNode serviceGroup = map.path("groups").get(3);
+    assertThat(serviceGroup.path("layer").asString()).isEqualTo("backend.service");
+    assertThat(serviceGroup.path("stereotype").asString()).isEqualTo("service");
+    assertThat(serviceGroup.path("count").asInt()).isEqualTo(2);
+    assertThat(serviceGroup.path("truncated").asBoolean()).isFalse();
+    assertThat(serviceGroup.path("nodes")).hasSize(2);
+    assertThat(serviceGroup.path("nodes").get(0).path("key").asString())
+        .isEqualTo("type:java:com.example.shop.service.OrderService");
+    assertThat(serviceGroup.path("nodes").get(1).path("key").asString())
+        .isEqualTo(NODE_IMPL_TYPE);
+
+    assertThat(map.path("surroundingTruncated").asBoolean()).isFalse();
+    assertThat(map.path("surrounding")).hasSize(3);
+    assertThat(map.path("surrounding").get(0).path("key").asString()).isEqualTo(NODE_ENDPOINT);
+    assertThat(map.path("surrounding").get(1).path("key").asString())
+        .isEqualTo("external_service:http:https://payments.example.com");
+    assertThat(map.path("surrounding").get(2).path("key").asString())
+        .isEqualTo("table:postgres:public.orders");
+    assertThat(map.path("expandedFunctions").isNull()).isTrue();
+    assertThat(map.path("edgesTruncated").asBoolean()).isFalse();
+    assertThat(map.path("edges")).hasSize(3);
+    assertThat(map.path("edges").get(0).path("kind").asString()).isEqualTo("maps_to");
+    assertThat(map.path("edges").get(0).path("fromKey").asString())
+        .isEqualTo("type:java:com.example.shop.domain.Order");
+    assertThat(map.path("edges").get(0).path("toKey").asString())
+        .isEqualTo("table:postgres:public.orders");
+    assertThat(map.path("edges").get(1).path("kind").asString()).isEqualTo("implements");
+    assertThat(map.path("edges").get(1).path("derivation").asString()).isEqualTo("resolved");
+    assertThat(map.path("edges").get(2).path("kind").asString()).isEqualTo("depends_on");
+
+    JsonNode limited = json(get(base + "?key=" + encode(moduleKey) + "&limit=1"));
+    assertThat(limited.path("groups")).hasSize(4);
+    assertThat(limited.path("groups").get(0).path("nodes")).hasSize(1);
+    assertThat(limited.path("groups").get(0).path("truncated").asBoolean()).isFalse();
+    JsonNode limitedService = limited.path("groups").get(3);
+    assertThat(limitedService.path("count").asInt()).isEqualTo(2);
+    assertThat(limitedService.path("truncated").asBoolean()).isTrue();
+    assertThat(limitedService.path("nodes")).hasSize(1);
+    assertThat(limited.path("surrounding")).hasSize(1);
+    assertThat(limited.path("surroundingTruncated").asBoolean()).isTrue();
+    assertThat(limited.path("edges")).hasSize(1);
+    assertThat(limited.path("edges").get(0).path("kind").asString()).isEqualTo("maps_to");
+    assertThat(limited.path("edgesTruncated").asBoolean()).isTrue();
+
+    JsonNode expanded =
+        json(get(base + "?key=" + encode(moduleKey) + "&expand=" + encode(NODE_IMPL_TYPE)));
+    assertThat(expanded.path("expandedFunctions").path("typeKey").asString())
+        .isEqualTo(NODE_IMPL_TYPE);
+    assertThat(expanded.path("expandedFunctions").path("total").asInt()).isEqualTo(1);
+    assertThat(expanded.path("expandedFunctions").path("truncated").asBoolean()).isFalse();
+    assertThat(expanded.path("expandedFunctions").path("items")).hasSize(1);
+    JsonNode expandedFunction = expanded.path("expandedFunctions").path("items").get(0);
+    assertThat(expandedFunction.path("key").asString()).isEqualTo(NODE_PLACE_IMPL);
+    assertThat(expandedFunction.path("kind").asString()).isEqualTo("function");
+    assertThat(expandedFunction.path("name").asString()).isEqualTo("place");
+    assertThat(expandedFunction.path("layer").asString()).isEqualTo("backend.service");
+    assertThat(expanded.path("edgesTruncated").asBoolean()).isFalse();
+    assertThat(expanded.path("edges")).hasSize(4);
+    assertThat(expanded.path("edges").get(0).path("kind").asString()).isEqualTo("calls_external");
+    assertThat(expanded.path("edges").get(0).path("fromKey").asString())
+        .isEqualTo(NODE_PLACE_IMPL);
+    assertThat(expanded.path("edges").get(0).path("toKey").asString())
+        .isEqualTo("external_service:http:https://payments.example.com");
+    assertThat(expanded.path("edges").get(0).path("derivation").asString())
+        .isEqualTo("inferred");
+    assertThat(expanded.path("edges").get(1).path("kind").asString()).isEqualTo("maps_to");
+    assertThat(expanded.path("edges").get(2).path("kind").asString()).isEqualTo("implements");
+    assertThat(expanded.path("edges").get(3).path("kind").asString()).isEqualTo("depends_on");
+
+    JsonNode expandedLimited =
+        json(get(base + "?key=" + encode(moduleKey) + "&expand=" + encode(NODE_IMPL_TYPE)
+            + "&limit=1"));
+    assertThat(expandedLimited.path("groups").get(3).path("truncated").asBoolean()).isTrue();
+    assertThat(expandedLimited.path("edges")).hasSize(1);
+    assertThat(expandedLimited.path("edges").get(0).path("kind").asString())
+        .isEqualTo("calls_external");
+    assertThat(expandedLimited.path("edgesTruncated").asBoolean()).isTrue();
+
+    assertError(get(base), 400, "INVALID_PARAMETER");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&limit=0"), 400, "INVALID_PARAMETER");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&limit=201"), 400, "INVALID_PARAMETER");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&limit=abc"), 400, "INVALID_PARAMETER");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&expand="), 400, "INVALID_PARAMETER");
+    assertError(
+        get(base + "?key=" + encode("module:maven:missing")), 404, "MODULE_NOT_FOUND");
+    assertError(get(base + "?key=" + encode(NODE_IMPL_TYPE)), 404, "MODULE_NOT_FOUND");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&expand=" + encode("type:java:missing")),
+        404,
+        "NODE_NOT_FOUND");
+    assertError(
+        get(base + "?key=" + encode(moduleKey) + "&expand=" + encode(NODE_ENDPOINT)),
+        404,
+        "NODE_NOT_FOUND");
   }
 
   @Test
@@ -562,6 +730,11 @@ class ApiIntegrationTest {
     assertError(get("/api/runs/" + queued.runId()), 409, "RUN_NOT_SUCCEEDED");
     assertError(get("/api/runs/" + queued.runId() + "/flows"), 409, "RUN_NOT_SUCCEEDED");
     assertError(
+        get("/api/runs/" + queued.runId() + "/module-map?key="
+            + encode("module:maven:com.example:shop")),
+        409,
+        "RUN_NOT_SUCCEEDED");
+    assertError(
         get("/api/runs/" + queued.runId() + "/node?key=" + encode(NODE_ENDPOINT)),
         409,
         "RUN_NOT_SUCCEEDED");
@@ -574,10 +747,20 @@ class ApiIntegrationTest {
     assertThat(failedResult.errorCode()).isEqualTo("FACTS_INVALID");
     assertError(
         get("/api/runs/" + failed.runId() + "/overview"), 409, "RUN_NOT_SUCCEEDED");
+    assertError(
+        get("/api/runs/" + failed.runId() + "/module-map?key="
+            + encode("module:maven:com.example:shop")),
+        409,
+        "RUN_NOT_SUCCEEDED");
 
     UUID missing = UUID.randomUUID();
     assertError(get("/api/runs/" + missing), 404, "RUN_NOT_FOUND");
     assertError(get("/api/runs/" + missing + "/overview"), 404, "RUN_NOT_FOUND");
+    assertError(
+        get("/api/runs/" + missing + "/module-map?key="
+            + encode("module:maven:com.example:shop")),
+        404,
+        "RUN_NOT_FOUND");
     assertError(
         get("/api/runs/" + missing + "/node?key=" + encode(NODE_ENDPOINT)),
         404,
@@ -589,6 +772,8 @@ class ApiIntegrationTest {
     Seed succeeded = seedWithPipeline();
     assertError(
         get("/api/runs/" + succeeded.runId() + "/node"), 400, "INVALID_PARAMETER");
+    assertError(
+        get("/api/runs/" + succeeded.runId() + "/module-map"), 400, "INVALID_PARAMETER");
     assertError(
         get("/api/runs/" + succeeded.runId() + "/search"), 400, "INVALID_PARAMETER");
     assertError(

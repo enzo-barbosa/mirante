@@ -86,11 +86,36 @@ public final class ApiDtos {
       Map<String, Integer> byKind,
       Map<String, Integer> byLayer) {}
 
+  public record AggregatedEdge(String fromKey, String toKey, String kind, int count) {}
+
   public record Overview(
       List<ModuleOverview> modules,
       Totals totals,
       Map<String, Integer> byKind,
-      Map<String, Integer> byLayer) {}
+      Map<String, Integer> byLayer,
+      List<NodeSummary> destinations,
+      boolean destinationsTruncated,
+      List<AggregatedEdge> aggregatedEdges,
+      boolean aggregatedEdgesTruncated) {}
+
+  public record ModuleTypeGroup(
+      String layer,
+      String stereotype,
+      int count,
+      boolean truncated,
+      List<NodeSummary> nodes) {}
+
+  public record ExpandedFunctions(
+      String typeKey, int total, boolean truncated, List<NodeSummary> items) {}
+
+  public record ModuleMap(
+      NodeSummary module,
+      List<ModuleTypeGroup> groups,
+      List<NodeSummary> surrounding,
+      boolean surroundingTruncated,
+      ExpandedFunctions expandedFunctions,
+      List<EdgeSummary> edges,
+      boolean edgesTruncated) {}
 
   public record EdgeView(
       String key,
