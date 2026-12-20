@@ -18,4 +18,34 @@ public final class PlatformDtos {
   public record ProjectView(UUID id, String name, Instant createdAt) {}
 
   public record ProjectList(List<ProjectView> items) {}
+
+  public record RunErrorView(String code, String message) {}
+
+  public record ProjectRunView(
+      UUID runId,
+      UUID snapshotId,
+      String sourceType,
+      String sourceRef,
+      String snapshotStatus,
+      String status,
+      String stage,
+      int progress,
+      RunErrorView error,
+      Instant createdAt,
+      Instant startedAt,
+      Instant finishedAt,
+      Instant updatedAt) {}
+
+  public record ProjectDetail(
+      UUID id, String name, Instant createdAt, List<ProjectRunView> runs) {}
+
+  public record AccountLimitsView(
+      int projects,
+      int maxProjects,
+      int activeRuns,
+      int maxActiveRunsPerUser,
+      int queuedRuns,
+      int maxQueueSize,
+      long storageUsedBytes,
+      long maxStorageBytesPerUser) {}
 }
