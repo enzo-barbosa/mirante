@@ -1,6 +1,8 @@
 spring:
   application:
     name: mirante
+  profiles:
+    default: prod
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5435/mirante}
     username: ${SPRING_DATASOURCE_USERNAME:mirante}
@@ -11,13 +13,25 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  session:
+    jdbc:
+      initialize-schema: never
 
 app:
   storage:
     root: ${APP_STORAGE_ROOT:./data}
+  auth:
+    success-redirect-url: ${APP_AUTH_SUCCESS_REDIRECT_URL:/api/auth/me}
 
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        name: SESSION
+        http-only: true
+        same-site: lax
+        secure: true
 
 management:
   endpoints:

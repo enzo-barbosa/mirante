@@ -195,6 +195,24 @@ public class ApiQueryRepository {
     return rows.stream().findFirst();
   }
 
+  public boolean ownsRun(UUID runId, UUID userId) {
+    if (runId == null || userId == null) return false;
+    Long count =
+        jdbc.sql(
+                """
+                SELECT count(*)
+                FROM analysis_run ar
+                JOIN snapshot s ON s.id = ar.snapshot_id
+                JOIN project p ON p.id = s.project_id
+                WHERE ar.id = :runId AND p.owner_id = :userId
+                """)
+            .param("runId", runId)
+            .param("userId", userId)
+            .query(Long.class)
+            .single();
+    return count != null && count > 0;
+  }
+
   public List<ApiDtos.NeighborItem> neighbors(
       UUID runId, long nodeId, String direction, String kind, int fetchLimit) {
     String kindFilter = kind == null ? "" : " AND e.kind = :kind";

@@ -2,7 +2,7 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-20
-revisar_quando: mudar schema/migração, armazenamento, publicação, rollback, versões do run, contrato HTTP/limites/erros da API de consulta ou a divisão JPA/JdbcClient
+revisar_quando: mudar schema/migração (inclui contas/sessão V2), armazenamento, publicação, rollback, versões do run, contrato HTTP/limites/erros da API de consulta ou a divisão JPA/JdbcClient
 ---
 
 # Arquitetura — Persistência, publicação e API de consulta
@@ -15,10 +15,11 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 
 ## 2. Configuração
 
-- **Banco:** `spring.datasource.url/username/password` via `SPRING_DATASOURCE_*` (default local `jdbc:postgresql://localhost:5435/mirante`, `mirante`/`mirante`, coerente com o Compose de desenvolvimento); `spring.jpa.open-in-view=false`; `spring.jpa.hibernate.ddl-auto=validate`; Flyway habilitado.
+- **Banco:** `spring.datasource.url/username/password` via `SPRING_DATASOURCE_*` (default local `jdbc:postgresql://localhost:5435/mirante`, `mirante`/`mirante`, coerente com o Compose de desenvolvimento); `spring.jpa.open-in-view=false`; `spring.jpa.hibernate.ddl-auto=validate`; Flyway habilitado; `spring.session.jdbc.initialize-schema=never` (session tables da V2 pertencem ao Flyway).
 - **Volume:** `app.storage.root` via `APP_STORAGE_ROOT` (default `./data`, ignorado pelo git). Testes usam `@TempDir`/diretório temporário.
-- **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
-- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2) e ≥60% no pacote `com.mirante.api` (F2d), no gate e CI.
+- **Sessão/segurança:** cookie `SESSION` (`HttpOnly`, `SameSite=Lax`, `Secure` fora de `local`/`test`) e CSRF em cookie/header definidos em [plataforma.md](plataforma.md); profiles e credenciais Google via ambiente (nunca em `application*.yml` versionado).
+- **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), Spring Security/OAuth2 Client e Spring Session JDBC (ADR-0008); JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
+- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2), ≥60% em `com.mirante.api` (F2d) e ≥60% em `com.mirante.platform` (F3a), no gate e CI.
 
 ## 3. Esquema (migração `V1__baseline.sql`)
 
@@ -29,7 +30,8 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Modelo:** `evidence(id identity, run_id, evidence_key, path, start/end line/col, source_type, producer_type, producer_id, producer_version, note, UNIQUE(run_id,evidence_key))`; `node(id identity, run_id, node_key, kind, name, qualified_name, language, module_key, parent_id→node, layer, derivation, confidence, metadata jsonb, search_text, UNIQUE(run_id,node_key))`; `edge(id, run_id, edge_key, kind, from_node_id→node, to_node_id→node, discriminator, derivation, confidence, heuristic_id, heuristic_version, attributes jsonb, UNIQUE(run_id,edge_key), UNIQUE(run_id,from,to,kind,discriminator), CHECK inferred exige confidence/heurística)`; `node_evidence(node_id,evidence_id)`; `edge_evidence(edge_id,evidence_id)`.
 - **Fluxos e achados:** `flow(id, run_id, flow_key, entry_node_id→node, scope backend|e2e, builder_version, truncated, UNIQUE(run_id,flow_key))`; `flow_step(id, flow_id, step_key, parent_step_id, node_id, via_edge_id, depth, branch_index, is_primary, cycle_target_step_id, UNIQUE(flow_id,step_key))`; tabelas `finding`, `finding_anchor`, `finding_evidence` criadas para F6 (vazias até F6); `diagnostic(id, run_id, code, severity, message, producer_id, producer_version, path, posições, details jsonb)`; `coverage(run_id PK, metrics jsonb)`.
 - **Índices:** por `(run_id,kind)` em nós/arestas, `(run_id,module_key)`, `parent_id`, `(from_node_id,kind)`, `(to_node_id,kind)`, `(run_id,path)` em evidência, `flow_step(flow_id|node_id|parent)`, `diagnostic(run_id,code)`, `finding(run_id,category,rule_id)`; **GIN `pg_trgm`** em `node.search_text` (nome + qualifiedName + key em minúsculas).
-- **Cascata:** excluir projeto remove snapshots, runs, artefatos/artefato-metadados, modelo, fluxos, diagnósticos e cobertura no banco (testado); arquivos órfãos do volume são limpos pela aplicação/job de F3.
+- **Cascata:** excluir projeto remove snapshots, runs, artefatos/artefato-metadados, modelo, fluxos, diagnósticos e cobertura no banco (testado); `ArtifactStorage.deleteDataDirectories` remove `snapshots/<id>` e `runs/<id>` após o commit (sem seguir symlinks), e a varredura de órfãos entra na F3d.
+- **Contas/sessão (migração `V2__accounts_sessions.sql`, F3a):** `app_user.google_sub` (`text`, unique, nullable para linhas legadas/testes; login sempre grava) e tabelas do Spring Session JDBC `spring_session`/`spring_session_attributes` (PK/unique/FK em cascata e índices por sessão, expiração e principal). `AppUser` mapeia `google_sub`; o schema de autenticação/sessão é descrito em [plataforma.md](plataforma.md).
 
 ## 4. Acesso híbrido
 
@@ -44,6 +46,7 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - Layout: `snapshots/<snapshotId>/` e `runs/<runId>/facts/<producerId>-<producerVersion>.json`; `runId`/`snapshotId` são UUID; `producerId`, `producerVersion` e `schemaVersion` obedecem `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` (rejeita path traversal); `kind = facts`.
 - `ArtifactStorage.storeFacts` valida tamanho máximo **64 MiB**, calcula `sha256` e tamanho em bytes UTF-8, grava temporário no mesmo diretório e move com `ATOMIC_MOVE` (fallback move), recusa sobrescrever artefato existente (`ARTIFACT_EXISTS`). Leitura/deleção só aceitam path relativo sem `/` inicial, `\`, `.` ou `..` e dentro do root (`ARTIFACT_INVALID`). Falha de leitura → `ARTIFACT_READ_FAILED`; escrita → `ARTIFACT_WRITE_FAILED`.
 - `analysis_artifact` é inserido na transação de publicação com `kind`, produtor/versão, `schema_version`, `rel_path`, `sha256` e `size_bytes`. Falha de publicação remove o arquivo recém-gravado (best effort) e não cria linha; crash entre arquivo e banco pode deixar arquivo órfão, tratado na F3.
+- Na exclusão de projeto (F3a), a remoção dos diretórios de snapshots/runs ocorre depois do commit; falha de volume é registrada sem detalhes e o órfão fica para a limpeza F3d.
 
 ## 6. Publicação atômica, rollback e versões
 
@@ -55,7 +58,7 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 
 ## 7. API HTTP de consulta (F2d)
 
-Superfície local/dev em `/api/runs/{runId}`, somente `GET`, **sem autenticação/ownership até a F3** — não deve ser exposta em deploy antes disso; a F3 adiciona login, filtro de dono e 404 de terceiro. Só runs `succeeded` são legíveis: `runId` ausente → 404 `RUN_NOT_FOUND`; existente em `queued`/`running`/`failed` → 409 `RUN_NOT_SUCCEEDED`. Chaves de nó/fluxo e `q` vão sempre em query string (codificadas para URL), pois contêm `/`, `#` e outros caracteres; o caminho usa apenas UUIDs e `{evidenceId}`.
+Superfície HTTP em `/api/runs/{runId}`, somente `GET`, descrita originalmente em F2d. **Desde F3a**, todas as rotas exigem sessão e ownership (usuário anônimo → 401 `UNAUTHENTICATED`; run de terceiro → 404 `RUN_NOT_FOUND` antes de qualquer status/recurso); autenticação, sessão, CSRF e projetos moram em [plataforma.md](plataforma.md). Só runs `succeeded` são legíveis pelo dono: `runId` ausente → 404 `RUN_NOT_FOUND`; existente em `queued`/`running`/`failed` → 409 `RUN_NOT_SUCCEEDED`. Chaves de nó/fluxo e `q` vão sempre em query string (codificadas para URL), pois contêm `/`, `#` e outros caracteres; o caminho usa apenas UUIDs e `{evidenceId}`.
 
 | Rota (`GET /api/runs/{runId}`…) | Contrato |
 |---|---|
@@ -69,7 +72,7 @@ Superfície local/dev em `/api/runs/{runId}`, somente `GET`, **sem autenticaçã
 | `/evidence/{evidenceId}/snippet?contextLines=3&maxLines=80` | `evidenceId` é a chave `ev-…`; `contextLines` 0..20, `maxLines` 1..200. Resposta `evidenceId`, `path`, span `startLine`/`startCol`/`endLine`/`endCol`, `contextLines`, `maxLines`, `fromLine`, `toLine`, `truncated`, `lines[]` (`line`, `text` puro). Janela = span ± contexto; se exceder `maxLines`, começa em `startLine` e corta o fim com `truncated=true`. Soma dos textos ≤ 64 KiB em UTF-8, cortando em fronteira de code point com `truncated=true`. Evidência ausente → 404 `EVIDENCE_NOT_FOUND`; fonte indisponível → 404 `EVIDENCE_SOURCE_NOT_FOUND`. |
 | `/findings` | `total: 0`, `items: []` até F6. |
 
-**Erros:** envelope `{"error":{"code":"...","message":"..."}}`; `INVALID_PARAMETER` 400 (UUID, limites, `q`, direção, kind ou parâmetro obrigatório inválidos), `RUN_NOT_FOUND`/`NODE_NOT_FOUND`/`FLOW_NOT_FOUND`/`EVIDENCE_NOT_FOUND`/`EVIDENCE_SOURCE_NOT_FOUND` 404, `RUN_NOT_SUCCEEDED` 409, `INTERNAL_ERROR` 500. Resposta e log de erro não carregam stack trace, SQL, trecho de fonte, caminho absoluto nem segredo.
+**Erros:** envelope `{"error":{"code":"...","message":"..."}}`; `INVALID_PARAMETER` 400 (UUID, limites, `q`, direção, kind ou parâmetro obrigatório inválidos), `RUN_NOT_FOUND`/`NODE_NOT_FOUND`/`FLOW_NOT_FOUND`/`EVIDENCE_NOT_FOUND`/`EVIDENCE_SOURCE_NOT_FOUND` 404, `RUN_NOT_SUCCEEDED` 409, `INTERNAL_ERROR` 500; erros de autenticação/CSRF/projetos estão em [plataforma.md §7](plataforma.md#7-erros-de-plataforma-adr-0013). Resposta e log de erro não carregam stack trace, SQL, trecho de fonte, caminho absoluto nem segredo.
 
 **Segurança do trecho:** `EvidenceSnippetService` lê somente sob `app.storage.root`: valida `snapshot.root_path` e `evidence.path` como relativos (rejeita vazio, absoluto, `\`, `.`, `..` e segmento vazio), resolve o caminho real (`toRealPath`) e exige que o diretório do snapshot e o arquivo estejam canonicamente dentro do root/snapshot (symlink que escape é rejeitado). Exige arquivo regular ≤ 1 MiB, decodifica UTF-8 estrito e devolve texto puro como dado JSON (sem HTML). Ausência, caminho inválido/fora, arquivo grande ou UTF-8 inválido viram o mesmo 404 genérico `EVIDENCE_SOURCE_NOT_FOUND`, sem revelar caminho ou conteúdo.
 
@@ -83,4 +86,5 @@ Superfície local/dev em `/api/runs/{runId}`, somente `GET`, **sem autenticaçã
 - `ApiExceptionHandlerTest`: catálogo 400/409/500 e sanitização do erro inesperado.
 - `ArtifactStorageTest`: escrita atômica, hash/tamanho/caminho, não sobrescrita, deleção, segmentos e paths inválidos.
 - `AnalysisPipelineServiceTest`: falha de publicação limpa artefato e retorna erro; exceção inesperada marca `PIPELINE_FAILED`; entradas nulas/JSON inválido/artefato existente.
-- `MiranteApplicationTests`/`HealthSmokeTest`: contexto sobe com Flyway/validate/Testcontainers e health sem detalhes; `FactsSchemaFilesTest`/`ModelSchemaFilesTest`/`SchemaCheck` cobrem contratos; JaCoCo exige ≥70% do backend e ≥60% do pacote `com.mirante.api`.
+- `MiranteApplicationTests`/`HealthSmokeTest`: contexto sobe com Flyway/validate/Testcontainers e health sem detalhes; `FactsSchemaFilesTest`/`ModelSchemaFilesTest`/`SchemaCheck` cobrem contratos; JaCoCo exige ≥70% do backend e ≥60% dos pacotes `com.mirante.api` e `com.mirante.platform`.
+- `PlatformIntegrationTest`/`ProductionSecurityProfileTest`/`GoogleOAuth2UserServiceTest` (F3a): sessão JDBC/CSRF/cookies, login Google vs local/test, projetos e ownership — detalhes em [plataforma.md §8](plataforma.md#8-schema-e-testes-críticos).

@@ -1,16 +1,21 @@
 package com.mirante.persistence;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /** Volume local: snapshots/<id>/ e runs/<id>/facts/<worker>-<versao>.json, com caminho seguro. */
@@ -101,6 +106,39 @@ public class ArtifactStorage {
       Files.deleteIfExists(safeResolve(relPath));
     } catch (IOException e) {
       throw new StorageException("ARTIFACT_DELETE_FAILED", "falha ao remover artefato", e);
+    }
+  }
+
+  /** Remove snapshots/<id> e runs/<id> de um projeto excluído, sem seguir symlinks. */
+  public void deleteDataDirectories(Collection<UUID> snapshotIds, Collection<UUID> runIds) {
+    for (UUID snapshotId : snapshotIds) {
+      deleteTree(root().resolve("snapshots").resolve(snapshotId.toString()));
+    }
+    for (UUID runId : runIds) {
+      deleteTree(root().resolve("runs").resolve(runId.toString()));
+    }
+  }
+
+  private void deleteTree(Path target) {
+    Path normalized = target.toAbsolutePath().normalize();
+    if (!normalized.startsWith(root())) {
+      throw new StorageException("ARTIFACT_INVALID", "diretório fora do volume");
+    }
+    if (!Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) return;
+    try (Stream<Path> paths = Files.walk(normalized)) {
+      paths
+          .sorted(Comparator.reverseOrder())
+          .forEach(
+              path -> {
+                try {
+                  Files.deleteIfExists(path);
+                } catch (IOException e) {
+                  throw new UncheckedIOException(e);
+                }
+              });
+    } catch (IOException | UncheckedIOException e) {
+      throw new StorageException(
+          "ARTIFACT_DELETE_FAILED", "falha ao remover diretório do volume", e);
     }
   }
 
