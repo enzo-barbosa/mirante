@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: uma fronteira de componente, a stack ou um invariante arquitetural mudar
 ---
 
@@ -41,7 +41,7 @@ Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Cad
 | `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend + worker Java, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
 | `docs/` | Memória e contratos do projeto ([matriz de autoridade](../README.md)) | Não registra sessão de IA |
 
-Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma`, `ingestao` (F3); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8).
+Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma` (F3a), `ingestao` (F3b); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8).
 
 ## Stack
 

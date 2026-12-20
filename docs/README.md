@@ -24,6 +24,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Extração, resolução e cobertura do worker Java/Spring: layout, limites, chaves, fatos v0, heurísticas, chamadas/externos, cobertura e diagnósticos | [arquitetura/analisadores.md](arquitetura/analisadores.md) + [`facts` v0](../contracts/schemas/facts/v0/facts.schema.json) | estado (status), modelo (semântica do modelo), testes (gate) |
 | Correlação `facts v0 → modelo v0` (evidências, layers, interface dispatch, cobertura agregada) e fluxos backend (algoritmo/orçamentos) | [arquitetura/correlacao.md](arquitetura/correlacao.md) | modelo (semântica do modelo), analisadores (fatos), persistência (schema) |
 | Persistência PostgreSQL/volume, DDL/Flyway, JPA × JdbcClient, publicação atômica/rollback, versões, consultas SQL e API HTTP de consulta (rotas, filtros, limites, erros, snippet seguro) | [arquitetura/persistencia.md](arquitetura/persistencia.md) | ADR-0005 (decisão), correlação (modelo), estado (status) |
+| Contas Google, sessão no servidor, CSRF, perfis de login, ownership e API de projetos | [arquitetura/plataforma.md](arquitetura/plataforma.md) | ADR-0008 (decisão), ADR-0013 (códigos), persistência (schema), estado (status) |
 | Estratégia de testes, corpus-ouro, fixtures, camadas de verificação e gate local | [qualidade/testes.md](qualidade/testes.md) | roadmap (só critérios de saída) |
 | Threat model, segredos, código não confiável, guardrails de segurança e checklist | [qualidade/seguranca.md](qualidade/seguranca.md) | agentes (só aponta) |
 | Linha de base de operação: log estruturado, request id, health | [qualidade/observabilidade.md](qualidade/observabilidade.md) | visao-geral (só aponta) |
@@ -31,7 +32,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Instruções operacionais para agentes (ponto de entrada) | [AGENTS.md](../AGENTS.md) | aponta para processo/agentes; não duplica regra |
 | Snapshots datados de estudos, spikes e retrospectivas (não são donos de regra) | `docs/analises/` (quando existirem) | nenhum contrato, estado ou regra mora aqui |
 
-Os documentos de domínio citados nas decisões (analisadores, correlação, persistência, plataforma, ingestão, visualização, regras de desempenho, IA, operação) **nascem com a fase indicada no [roadmap.md](roadmap.md)**. Enquanto não existem, o contrato em vigor é o resumido no ADR correspondente; não criamos documentos vazios nem especulativos.
+Os documentos de domínio citados nas decisões (analisadores, correlação, persistência, plataforma, ingestão, visualização, regras de desempenho, IA, operação) **nascem com a fase indicada no [roadmap.md](roadmap.md)**; `plataforma` já nasceu em F3a, `ingestao` nasce em F3b, `visualizacao` em F4, `regras-desempenho` em F6, `ia` em F7 e `operacao` em F8. Enquanto não existem, o contrato em vigor é o resumido no ADR correspondente; não criamos documentos vazios nem especulativos.
 
 ## Regras da documentação
 

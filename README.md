@@ -30,11 +30,11 @@ Requisitos: Java 21, Node 24 e Docker com Compose (para o banco local).
 docker compose up -d db                 # PostgreSQL 17 em localhost:5435 (necessário para rodar o backend)
 docker compose --profile tools up -d pgadmin   # opcional: http://localhost:5050
 
-cd backend && ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health; storage em ./data)
+cd backend && SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run    # API em http://localhost:8080 (health em /actuator/health; storage em ./data)
 cd frontend && npm install && npm run dev      # SPA em http://localhost:5174
 ```
 
-A API HTTP de consulta do modelo (F2d) é local/dev e **sem autenticação até a F3**: `GET /api/runs/{runId}`, `/overview`, `/node?key=`, `/neighbors?key=`, `/flows`, `/flows/detail?key=`, `/search?q=`, `/evidence/{id}/snippet` e `/findings`; contrato, limites e erros em [docs/arquitetura/persistencia.md](docs/arquitetura/persistencia.md).
+O perfil `local` usa login simulado (`POST /api/auth/local-login` com `{"email","displayName"}`) e cookie de sessão sem `Secure`; `test` é equivalente nos testes. O perfil default/produção usa somente Google OIDC e exige `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` no ambiente (sem fallback para login simulado). A API de consulta (`/api/runs/{runId}`, `/overview`, `/node?key=`, `/neighbors?key=`, `/flows`, `/flows/detail?key=`, `/search?q=`, `/evidence/{id}/snippet`, `/findings`) exige sessão e ownership; contratos, cookies/CSRF, projetos e erros em [docs/arquitetura/plataforma.md](docs/arquitetura/plataforma.md) e [docs/arquitetura/persistencia.md](docs/arquitetura/persistencia.md).
 
 Copie `.env.example` para `.env` apenas se precisar mudar portas ou credenciais locais; `.env` não é versionado. Se mudar as credenciais do Compose, exporte também `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` para o backend; `APP_STORAGE_ROOT` muda o volume local (default `./data`). Os testes de integração do backend usam Testcontainers `postgres:17-alpine` e exigem Docker daemon.
 
