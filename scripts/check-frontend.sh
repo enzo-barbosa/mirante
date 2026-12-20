@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Frontend: lint + testes + build (Node 24). Assume dependências instaladas (npm ci).
+# Frontend: lint + testes + build + E2E Playwright (Node 24/Chromium). Assume dependências instaladas (npm ci).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,3 +13,4 @@ fi
 npm run lint
 npm test
 npm run build
+npm run test:e2e

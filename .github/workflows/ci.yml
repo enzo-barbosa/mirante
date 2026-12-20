@@ -79,5 +79,8 @@ jobs:
       - name: Instalar dependências
         working-directory: frontend
         run: npm ci --no-audit --no-fund
+      - name: Instalar Chromium (Playwright)
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
       - name: Verificar frontend
         run: ./scripts/check-frontend.sh
