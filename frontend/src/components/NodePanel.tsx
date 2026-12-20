@@ -122,6 +122,7 @@ export function NodePanel({
                   <button
                     type="button"
                     className="button button--secondary"
+                    aria-label={`Ver trecho de ${evidence.path} (linhas ${evidence.startLine}–${evidence.endLine})`}
                     onClick={() => onOpenEvidence(evidence.id)}
                   >
                     Ver trecho

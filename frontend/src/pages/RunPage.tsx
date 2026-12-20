@@ -13,6 +13,7 @@ import { formatDateTime } from '../lib/format'
 import { Link, runPath, useRouter } from '../lib/router'
 import type { RunSection } from '../lib/router'
 import { ArchitectureView } from './architecture/ArchitectureView'
+import { FlowsView } from './flows/FlowsView'
 
 const STAGE_LABELS: Record<string, string> = {
   queued: 'Na fila',
@@ -217,19 +218,25 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
             </p>
           </section>
         )
-      ) : (
+      ) : null}
+      {section === 'flows' ? (
+        status?.status === 'succeeded' ? (
+          <FlowsView runId={runId} />
+        ) : (
+          <section className="panel" aria-label={SECTION_TITLES[section]}>
+            <h2>{SECTION_TITLES[section]}</h2>
+            <p className="muted">Os fluxos ficarão disponíveis quando a análise concluir.</p>
+          </section>
+        )
+      ) : null}
+      {section === 'findings' ? (
         <section className="panel" aria-label={SECTION_TITLES[section]}>
           <h2>{SECTION_TITLES[section]}</h2>
-          {section === 'flows' ? (
-            <p className="muted">Os fluxos de operação serão carregados na F4c.</p>
-          ) : null}
-          {section === 'findings' ? (
-            <p className="muted">
-              Nenhum achado ainda. O motor de regras determinístico chega na F6.
-            </p>
-          ) : null}
+          <p className="muted">
+            Nenhum achado ainda. O motor de regras determinístico chega na F6.
+          </p>
         </section>
-      )}
+      ) : null}
     </>
   )
 }

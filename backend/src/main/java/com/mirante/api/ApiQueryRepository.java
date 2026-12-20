@@ -589,7 +589,8 @@ public class ApiQueryRepository {
                   n.kind AS node_kind, n.name AS node_name,
                   n.qualified_name AS node_qualified_name, n.layer AS node_layer,
                   e.kind AS edge_kind, fn.node_key AS edge_from_key, tn.node_key AS edge_to_key,
-                  e.discriminator AS edge_discriminator, e.derivation AS edge_derivation
+                  e.discriminator AS edge_discriminator, e.derivation AS edge_derivation,
+                  e.attributes::text AS edge_attributes_json
                 FROM flow_step fs
                 JOIN node n ON n.id = fs.node_id
                 LEFT JOIN flow_step parent ON parent.id = fs.parent_step_id
@@ -604,16 +605,17 @@ public class ApiQueryRepository {
             .query(
                 (rs, rowNum) -> {
                   String viaEdgeKey = rs.getString("via_edge_key");
-                  ApiDtos.EdgeSummary viaEdge =
+                  ApiDtos.FlowEdgeSummary viaEdge =
                       viaEdgeKey == null
                           ? null
-                          : new ApiDtos.EdgeSummary(
+                          : new ApiDtos.FlowEdgeSummary(
                               viaEdgeKey,
                               rs.getString("edge_kind"),
                               rs.getString("edge_from_key"),
                               rs.getString("edge_to_key"),
                               rs.getString("edge_discriminator"),
-                              rs.getString("edge_derivation"));
+                              rs.getString("edge_derivation"),
+                              parseJson(rs.getString("edge_attributes_json")));
                   return new ApiDtos.FlowStepView(
                       rs.getString("step_key"),
                       rs.getString("parent_step_key"),

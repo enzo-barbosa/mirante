@@ -20,7 +20,7 @@ export interface GraphNodeInput {
   data: GraphNodeData
 }
 
-export type EdgeTone = 'data' | 'call' | 'external' | 'structure' | 'default'
+export type EdgeTone = 'data' | 'call' | 'external' | 'structure' | 'cycle' | 'default'
 
 export interface GraphEdgeData extends Record<string, unknown> {
   label: string
@@ -74,6 +74,7 @@ const EDGE_TONES: Record<string, EdgeTone> = {
   depends_on: 'structure',
   implements: 'structure',
   extends: 'structure',
+  cycle: 'cycle',
 }
 
 const EDGE_COLORS: Record<EdgeTone, string> = {
@@ -81,6 +82,7 @@ const EDGE_COLORS: Record<EdgeTone, string> = {
   call: '#38bdf8',
   external: '#f472b6',
   structure: '#94a3b8',
+  cycle: '#f87171',
   default: '#cbd5e1',
 }
 

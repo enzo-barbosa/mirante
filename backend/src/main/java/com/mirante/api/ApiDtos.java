@@ -159,6 +159,15 @@ public final class ApiDtos {
 
   public record Flows(int total, List<FlowSummary> items) {}
 
+  public record FlowEdgeSummary(
+      String key,
+      String kind,
+      String fromKey,
+      String toKey,
+      String discriminator,
+      String derivation,
+      JsonNode attributes) {}
+
   public record FlowStepView(
       String stepKey,
       String parentStepKey,
@@ -169,7 +178,7 @@ public final class ApiDtos {
       boolean isPrimary,
       String cycleTargetStepKey,
       NodeSummary node,
-      EdgeSummary viaEdge) {}
+      FlowEdgeSummary viaEdge) {}
 
   public record FlowDetail(
       String key,

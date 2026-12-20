@@ -527,6 +527,16 @@ class ApiIntegrationTest {
     assertThat(dispatchStep.path("viaEdge").path("discriminator").asString())
         .isEqualTo("interface-dispatch");
     assertThat(dispatchStep.path("viaEdge").path("derivation").asString()).isEqualTo("inferred");
+    assertThat(dispatchStep.path("viaEdge").path("attributes").path("dispatch").asString())
+        .isEqualTo("interface");
+
+    JsonNode persistStep = detail.path("steps").get(4);
+    assertThat(persistStep.path("stepKey").asString()).isEqualTo("s4");
+    assertThat(persistStep.path("viaEdge").path("kind").asString()).isEqualTo("calls");
+    assertThat(persistStep.path("viaEdge").path("attributes").path("mode").asString())
+        .isEqualTo("sync");
+    assertThat(persistStep.path("viaEdge").path("attributes").path("dispatch").asString())
+        .isEqualTo("proxy");
 
     JsonNode branchStep = detail.path("steps").get(6);
     assertThat(branchStep.path("stepKey").asString()).isEqualTo("s6");
@@ -541,6 +551,10 @@ class ApiIntegrationTest {
     assertThat(externalStep.path("isPrimary").asBoolean()).isFalse();
     assertThat(externalStep.path("viaEdge").path("kind").asString())
         .isEqualTo("calls_external");
+    assertThat(externalStep.path("viaEdge").path("attributes").path("protocol").asString())
+        .isEqualTo("https");
+    assertThat(externalStep.path("viaEdge").path("attributes").path("httpMethod").asString())
+        .isEqualTo("POST");
 
     assertError(
         get("/api/runs/" + seed.runId() + "/flows/detail?key=" + encode("flow:backend:missing")),

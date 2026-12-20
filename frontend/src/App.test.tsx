@@ -11,6 +11,13 @@ const PLACE_IMPL = 'function:java:com.example.shop.service.OrderServiceImpl#plac
 const CONTROLLER_CREATE =
   'function:java:com.example.shop.web.OrderController#create(OrderRequest)'
 const TABLE_KEY = 'table:postgres:public.orders'
+const FLOW_KEY = 'flow:backend:d9e57e6da2dbe94ec837faf4'
+const FLOW_ENTRY = 'endpoint:http:POST:/api/orders'
+const FLOW_CONTROLLER =
+  'function:java:com.example.shop.web.OrderController#create(OrderRequest)'
+const FLOW_SERVICE = 'function:java:com.example.shop.service.OrderService#place(Order)'
+const FLOW_UNRESOLVED = 'unresolved:java:dynamic:0123456789abcdef'
+const FLOW_EXTERNAL = 'external_service:http:https://payments.example.com'
 
 const USER = { id: 'u1', email: 'alice@example.com', displayName: 'Alice' }
 const LIMITS = {
@@ -154,6 +161,236 @@ function moduleMapBody(overrides: Record<string, unknown> = {}) {
     edges: [],
     edgesTruncated: false,
     ...overrides,
+  }
+}
+
+function flowStep(overrides: Record<string, unknown> = {}) {
+  return {
+    stepKey: 's0',
+    parentStepKey: null,
+    nodeKey: FLOW_ENTRY,
+    viaEdgeKey: null,
+    depth: 0,
+    branchIndex: 0,
+    isPrimary: true,
+    cycleTargetStepKey: null,
+    node: nodeSummary({
+      key: FLOW_ENTRY,
+      kind: 'endpoint',
+      name: 'POST /api/orders',
+      qualifiedName: 'POST /api/orders',
+      layer: 'backend.endpoint',
+    }),
+    viaEdge: null,
+    ...overrides,
+  }
+}
+
+function flowDetailBody(overrides: Record<string, unknown> = {}) {
+  const steps = [
+    flowStep(),
+    flowStep({
+      stepKey: 's1',
+      parentStepKey: 's0',
+      nodeKey: FLOW_CONTROLLER,
+      viaEdgeKey: 'edge:handled_by:1',
+      depth: 1,
+      node: nodeSummary({
+        key: FLOW_CONTROLLER,
+        kind: 'function',
+        name: 'create',
+        qualifiedName: 'com.example.shop.web.OrderController#create(OrderRequest)',
+        layer: 'backend.controller',
+      }),
+      viaEdge: {
+        key: 'edge:handled_by:1',
+        kind: 'handled_by',
+        fromKey: FLOW_ENTRY,
+        toKey: FLOW_CONTROLLER,
+        discriminator: null,
+        derivation: 'direct',
+        attributes: {},
+      },
+    }),
+    flowStep({
+      stepKey: 's2',
+      parentStepKey: 's1',
+      nodeKey: FLOW_SERVICE,
+      viaEdgeKey: 'edge:calls:2',
+      depth: 2,
+      node: nodeSummary({
+        key: FLOW_SERVICE,
+        kind: 'function',
+        name: 'place',
+        qualifiedName: 'com.example.shop.service.OrderService#place(Order)',
+        layer: 'backend.service',
+      }),
+      viaEdge: {
+        key: 'edge:calls:2',
+        kind: 'calls',
+        fromKey: FLOW_CONTROLLER,
+        toKey: FLOW_SERVICE,
+        discriminator: null,
+        derivation: 'resolved',
+        attributes: { mode: 'async', dispatch: 'interface' },
+      },
+    }),
+    flowStep({
+      stepKey: 's3',
+      parentStepKey: 's2',
+      nodeKey: FLOW_UNRESOLVED,
+      viaEdgeKey: 'edge:calls:3',
+      depth: 3,
+      branchIndex: 1,
+      isPrimary: false,
+      node: nodeSummary({
+        key: FLOW_UNRESOLVED,
+        kind: 'unresolved',
+        name: 'pricing',
+        qualifiedName: 'unresolved:pricing',
+        layer: 'unresolved',
+      }),
+      viaEdge: {
+        key: 'edge:calls:3',
+        kind: 'calls',
+        fromKey: FLOW_SERVICE,
+        toKey: FLOW_UNRESOLVED,
+        discriminator: null,
+        derivation: 'inferred',
+        attributes: { mode: 'sync' },
+      },
+    }),
+    flowStep({
+      stepKey: 's4',
+      parentStepKey: 's2',
+      nodeKey: FLOW_SERVICE,
+      viaEdgeKey: 'edge:calls:4',
+      depth: 3,
+      branchIndex: 2,
+      isPrimary: false,
+      cycleTargetStepKey: 's2',
+      node: nodeSummary({
+        key: FLOW_SERVICE,
+        kind: 'function',
+        name: 'place',
+        qualifiedName: 'com.example.shop.service.OrderService#place(Order)',
+        layer: 'backend.service',
+      }),
+      viaEdge: {
+        key: 'edge:calls:4',
+        kind: 'calls',
+        fromKey: FLOW_SERVICE,
+        toKey: FLOW_SERVICE,
+        discriminator: null,
+        derivation: 'resolved',
+        attributes: {},
+      },
+    }),
+    flowStep({
+      stepKey: 's5',
+      parentStepKey: 's2',
+      nodeKey: FLOW_EXTERNAL,
+      viaEdgeKey: 'edge:calls_external:5',
+      depth: 3,
+      branchIndex: 3,
+      isPrimary: false,
+      node: nodeSummary({
+        key: FLOW_EXTERNAL,
+        kind: 'external_service',
+        name: 'payments.example.com',
+        qualifiedName: 'https://payments.example.com',
+        layer: 'external',
+      }),
+      viaEdge: {
+        key: 'edge:calls_external:5',
+        kind: 'calls_external',
+        fromKey: FLOW_SERVICE,
+        toKey: FLOW_EXTERNAL,
+        discriminator: 'restclient|POST|https://payments.example.com/v1/charge',
+        derivation: 'inferred',
+        attributes: { protocol: 'https', mode: 'sync' },
+      },
+    }),
+  ]
+  return {
+    key: FLOW_KEY,
+    entryNodeKey: FLOW_ENTRY,
+    scope: 'backend',
+    builderVersion: '1',
+    truncated: true,
+    stepCount: steps.length,
+    entryNode: steps[0].node,
+    steps,
+    ...overrides,
+  }
+}
+
+function flowSummary() {
+  return {
+    key: FLOW_KEY,
+    entryNodeKey: FLOW_ENTRY,
+    scope: 'backend',
+    builderVersion: '1',
+    truncated: true,
+    stepCount: 6,
+    entryNode: flowStep().node,
+  }
+}
+
+function flowNodeDetail(key: string) {
+  const names: Record<string, string> = {
+    [FLOW_ENTRY]: 'POST /api/orders',
+    [FLOW_CONTROLLER]: 'create',
+    [FLOW_SERVICE]: 'place',
+    [FLOW_UNRESOLVED]: 'pricing',
+    [FLOW_EXTERNAL]: 'payments.example.com',
+  }
+  return nodeDetail({
+    key,
+    kind:
+      key === FLOW_ENTRY
+        ? 'endpoint'
+        : key === FLOW_EXTERNAL
+          ? 'external_service'
+          : key === FLOW_UNRESOLVED
+            ? 'unresolved'
+            : 'function',
+    name: names[key] ?? 'place',
+    evidence: [
+      {
+        id: 'ev-1',
+        path: 'src/main/java/com/example/shop/service/OrderService.java',
+        startLine: 8,
+        startCol: 1,
+        endLine: 12,
+        endCol: 5,
+        sourceType: 'code',
+        producerType: 'adapter',
+        producerId: 'java-analyzer',
+        producerVersion: '0.1.0',
+        note: null,
+      },
+    ],
+  })
+}
+
+function snippetBody() {
+  return {
+    evidenceId: 'ev-1',
+    path: 'src/main/java/com/example/shop/service/OrderService.java',
+    startLine: 8,
+    startCol: 1,
+    endLine: 12,
+    endCol: 5,
+    contextLines: 3,
+    maxLines: 80,
+    fromLine: 8,
+    toLine: 9,
+    truncated: false,
+    lines: [
+      { line: 8, text: 'public Order place(Order order) {' },
+      { line: 9, text: '  return repository.save(order);' },
+    ],
   }
 }
 
@@ -482,7 +719,7 @@ describe('App', () => {
       'page',
     )
     expect(
-      screen.getByText('Os fluxos de operação serão carregados na F4c.'),
+      screen.getByText('Os fluxos ficarão disponíveis quando a análise concluir.'),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Achados' }))
     expect(await screen.findByText(/Nenhum achado ainda/)).toBeInTheDocument()
@@ -822,17 +1059,25 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
     expect(screen.getByText('Grupos por camada e estereótipo')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Expandir funções de OrderServiceImpl' }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Expandir funções de OrderServiceImpl (${IMPL_TYPE})`,
+      }),
+    )
 
     expect(await screen.findByRole('heading', { name: 'Funções expandidas (1)' })).toBeInTheDocument()
     expect(new URLSearchParams(window.location.search).get('expand')).toBe(IMPL_TYPE)
-    expect(screen.getByRole('button', { name: 'Selecionar place' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Selecionar place (${PLACE_IMPL})` }),
+    ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar OrderServiceImpl' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: `Selecionar OrderServiceImpl (${IMPL_TYPE})` }),
+    )
     expect(await screen.findByRole('heading', { name: 'OrderServiceImpl' })).toBeInTheDocument()
     expect(screen.getByText(/"stereotype": "service"/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver trecho' }))
+    fireEvent.click(screen.getByRole('button', { name: /Ver trecho de/ }))
     const drawer = await screen.findByRole('complementary', { name: 'Gaveta de evidência' })
     const snippet = await within(drawer).findByLabelText(/Trecho de/)
     expect(snippet.querySelector('script')).toBeNull()
@@ -1039,6 +1284,11 @@ describe('App', () => {
       },
       {
         method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () => apiResponse(200, { total: 0, items: [] }),
+      },
+      {
+        method: 'GET',
         path: `/api/runs/${RUN_ID}/search?q=place&limit=10`,
         respond: () =>
           apiResponse(200, {
@@ -1076,7 +1326,7 @@ describe('App', () => {
     ])
 
     renderAt(`/runs/${RUN_ID}/flows`)
-    expect(await screen.findByRole('heading', { name: 'Fluxos' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Fluxos de operação' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Buscar no modelo/ })).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
@@ -1139,6 +1389,208 @@ describe('App', () => {
     expect(alert).toHaveTextContent('MODULE_NOT_FOUND')
     fireEvent.click(within(alert).getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
+    expect(calls).toBe(2)
+  })
+
+  it('fluxos lista, abre o DAG/lista ordenada e seleciona passo com painel e evidência', async () => {
+    const detailUrl = `/api/runs/${RUN_ID}/flows/detail?key=${encodeURIComponent(FLOW_KEY)}`
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () => apiResponse(200, { total: 1, items: [flowSummary()] }),
+      },
+      { method: 'GET', path: detailUrl, respond: () => apiResponse(200, flowDetailBody()) },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/node\?/,
+        respond: (url) => {
+          const key = new URL(url, 'http://localhost').searchParams.get('key') ?? ''
+          return apiResponse(200, flowNodeDetail(key))
+        },
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/evidence/ev-1/snippet`,
+        respond: () => apiResponse(200, snippetBody()),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/flows`)
+
+    expect(await screen.findByRole('heading', { name: 'Fluxos de operação' })).toBeInTheDocument()
+    expect(document.title).toBe('Fluxos — Análise — Mirante')
+    const flowLink = await screen.findByRole('link', {
+      name: `Abrir fluxo POST /api/orders (${FLOW_KEY})`,
+    })
+    expect(screen.getByText(/Selecione um fluxo na lista/)).toBeInTheDocument()
+    fireEvent.click(flowLink)
+
+    expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('flow')).toBe(FLOW_KEY)
+    expect(
+      await screen.findByRole('region', { name: 'DAG do fluxo POST /api/orders' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Fluxo truncado pelo orçamento do builder/)).toBeInTheDocument()
+
+    const stepList = screen.getByRole('list', { name: 'Lista textual ordenada do fluxo' })
+    expect(within(stepList).getAllByRole('listitem')).toHaveLength(6)
+    expect(within(stepList).getByText(/Via calls · resolvida · async/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/Via calls · inferida/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/ramificação 1/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/ciclo → s2/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/Via calls_external · inferida/)).toBeInTheDocument()
+
+    const cycleStepButton = within(stepList).getByRole('button', {
+      name: 'Passo s4: place (function)',
+    })
+    fireEvent.click(cycleStepButton)
+    expect(cycleStepButton).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('step')).toBe('s4'),
+    )
+
+    const panel = await screen.findByRole('complementary', { name: 'Painel do nó' })
+    expect(await within(panel).findByRole('heading', { name: 'place' })).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: /Ver trecho de/ }))
+
+    const drawer = await screen.findByRole('complementary', { name: 'Gaveta de evidência' })
+    const snippet = await within(drawer).findByLabelText(/Trecho de/)
+    expect(snippet).toHaveTextContent('return repository.save(order);')
+    expect(new URLSearchParams(window.location.search).get('evidence')).toBe('ev-1')
+  })
+
+  it('deep link de fluxo restaura passo e evidência e fecha os painéis pela URL', async () => {
+    const detailUrl = `/api/runs/${RUN_ID}/flows/detail?key=${encodeURIComponent(FLOW_KEY)}`
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () => apiResponse(200, { total: 1, items: [flowSummary()] }),
+      },
+      { method: 'GET', path: detailUrl, respond: () => apiResponse(200, flowDetailBody()) },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/node\?/,
+        respond: (url) => {
+          const key = new URL(url, 'http://localhost').searchParams.get('key') ?? ''
+          return apiResponse(200, flowNodeDetail(key))
+        },
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/evidence/ev-1/snippet`,
+        respond: () => apiResponse(200, snippetBody()),
+      },
+    ])
+
+    renderAt(
+      `/runs/${RUN_ID}/flows?flow=${encodeURIComponent(FLOW_KEY)}&step=s2&evidence=ev-1`,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
+    const stepList = await screen.findByRole('list', {
+      name: 'Lista textual ordenada do fluxo',
+    })
+    expect(
+      within(stepList).getByRole('button', { name: 'Passo s2: place (function)' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    const panel = await screen.findByRole('complementary', { name: 'Painel do nó' })
+    const drawer = await screen.findByRole('complementary', { name: 'Gaveta de evidência' })
+    expect(await within(panel).findByRole('heading', { name: 'place' })).toBeInTheDocument()
+    expect(await within(drawer).findByLabelText(/Trecho de/)).toHaveTextContent(
+      'public Order place(Order order) {',
+    )
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar evidência' }))
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('evidence')).toBeNull(),
+    )
+    expect(screen.queryByRole('complementary', { name: 'Gaveta de evidência' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Painel do nó' })).toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Fechar painel' }))
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('step')).toBeNull(),
+    )
+    expect(screen.queryByRole('complementary', { name: 'Painel do nó' })).toBeNull()
+  })
+
+  it('passo desconhecido no deep link de fluxo avisa sem quebrar o DAG', async () => {
+    const detailUrl = `/api/runs/${RUN_ID}/flows/detail?key=${encodeURIComponent(FLOW_KEY)}`
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () => apiResponse(200, { total: 1, items: [flowSummary()] }),
+      },
+      { method: 'GET', path: detailUrl, respond: () => apiResponse(200, flowDetailBody()) },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/flows?flow=${encodeURIComponent(FLOW_KEY)}&step=s999`)
+
+    expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Passo “s999” não encontrado neste fluxo/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Lista textual ordenada do fluxo' })).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Painel do nó' })).toBeNull()
+  })
+
+  it('fluxo ausente exibe erro estável com código e permite tentar novamente', async () => {
+    let calls = 0
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () => apiResponse(200, { total: 1, items: [flowSummary()] }),
+      },
+      {
+        method: 'GET',
+        path: /^\/api\/runs\/11112222-3333-4444-5555-666677778888\/flows\/detail\?/,
+        respond: () => {
+          calls += 1
+          if (calls === 1) {
+            return apiResponse(404, {
+              error: { code: 'FLOW_NOT_FOUND', message: 'Fluxo não encontrado' },
+            })
+          }
+          return apiResponse(200, flowDetailBody())
+        },
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/flows?flow=${encodeURIComponent(FLOW_KEY)}`)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Fluxo não encontrado')
+    expect(alert).toHaveTextContent('FLOW_NOT_FOUND')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tentar novamente' }))
+    expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
     expect(calls).toBe(2)
   })
 })

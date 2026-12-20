@@ -121,6 +121,8 @@ describe('api client', () => {
     })
     await api.search('r 1', 'place', { limit: 5 })
     await api.snippet('r 1', 'ev-1', { contextLines: 2, maxLines: 10 })
+    await api.flows('r 1')
+    await api.flowDetail('r 1', 'flow:backend:abc')
 
     const urls = fetchMock.mock.calls.map(([input]) => input)
     expect(urls).toEqual([
@@ -131,6 +133,8 @@ describe('api client', () => {
       '/api/runs/r%201/neighbors?key=type%3Ajava%3AFoo&direction=out&kind=calls&limit=10',
       '/api/runs/r%201/search?q=place&limit=5',
       '/api/runs/r%201/evidence/ev-1/snippet?contextLines=2&maxLines=10',
+      '/api/runs/r%201/flows',
+      '/api/runs/r%201/flows/detail?key=flow%3Abackend%3Aabc',
     ])
     const firstInit = fetchMock.mock.calls[0]?.[1] as RequestInit
     expect(firstInit.signal).toBe(controller.signal)

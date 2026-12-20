@@ -306,6 +306,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                       <button
                         type="button"
                         className="button button--secondary"
+                        aria-label={`Selecionar ${node.name} (${node.key})`}
                         onClick={() => onNavigate({ node: node.key, evidence: null })}
                       >
                         Selecionar {node.name}
@@ -313,6 +314,11 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                       <button
                         type="button"
                         className="button button--ghost"
+                        aria-label={
+                          query.expand === node.key
+                            ? `Recolher funções de ${node.name} (${node.key})`
+                            : `Expandir funções de ${node.name} (${node.key})`
+                        }
                         onClick={() =>
                           onNavigate({
                             expand: query.expand === node.key ? null : node.key,
@@ -373,6 +379,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                   <button
                     type="button"
                     className="button button--secondary"
+                    aria-label={`Selecionar ${node.name} (${node.key})`}
                     onClick={() => onNavigate({ node: node.key, evidence: null })}
                   >
                     Selecionar {node.name}
@@ -414,6 +421,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                 <button
                   type="button"
                   className="button button--secondary"
+                  aria-label={`Selecionar ${node.name} (${node.key})`}
                   onClick={() => onNavigate({ node: node.key, evidence: null })}
                 >
                   Selecionar {node.name}
