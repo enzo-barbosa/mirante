@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: glossario
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: um termo canônico novo nascer ou um termo mudar de nome/definição
 ---
 
@@ -17,6 +17,10 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Projeto | `Project` | Contêiner lógico do usuário; agrupa snapshots e análises | "repositório" como sinônimo de projeto |
 | Snapshot | `Snapshot` | Retrato imutável dos arquivos analisados (hash de conteúdo + commit/ref quando GitHub) | "versão", "branch" |
 | Análise | `AnalysisRun` | Execução imutável e versionada do pipeline sobre um snapshot | "rodada", "run", "job" como sinônimo de análise |
+| Fila | `analysis_run` (`queued`/`running`) | Ordem persistida no PostgreSQL de análises aguardando o worker único; não é broker | "broker", "job" |
+| Worker | `Worker` (subprocesso do jar do worker) | Processo isolado que lê o snapshot e emite `facts.json`, sem rede nem segredos do servidor | "executor" |
+| Estágio | `stage` | Fase da análise (`ingesting`, `parsing`, `correlating`, `applying_rules`, `publishing`) | "etapa" (reservado a passo de fluxo) |
+| Progresso | `progress` | Percentual 0..100 do estágio da análise | "porcentagem" |
 | Modelo arquitetural | `ArchitectureModel` | Conjunto canônico de nós, relações e fluxos de uma análise, com versão de schema | "grafo" genérico |
 | Módulo | `Module` (`node.kind`) | Agrupamento estrutural de nível superior derivado da estrutura do projeto | "pacote" como sinônimo de módulo |
 | Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |

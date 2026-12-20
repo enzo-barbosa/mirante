@@ -57,7 +57,7 @@ Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `ana
 
 ## Fluxo de uma análise
 
-1. **Ingestão:** usuário envia ZIP ou URL pública do GitHub; o orquestrador valida limites, cria `Snapshot` e `AnalysisRun` enfileirado e faz a extração segura no estágio `ingesting` (detalhe em `ingestao.md`, F3).
+1. **Ingestão:** usuário envia ZIP ou URL pública do GitHub; a API valida limites e cria `Snapshot` e `AnalysisRun` enfileirado. O worker único reivindica o run `queued` (`FOR UPDATE SKIP LOCKED`) e faz a extração segura no estágio `ingesting` (detalhe em `ingestao.md` e `plataforma.md`, F3).
 2. **Fatos:** workers Java/TS leem o snapshot somente leitura e gravam `facts.json` versionados no volume (estágio `parsing`).
 3. **Correlação:** o backend transforma fatos em modelo canônico — nós, relações, fluxos DAG (cache derivado), cobertura e diagnósticos (estágio `correlating`).
 4. **Regras:** motor determinístico lê modelo + fatos e emite achados versionados (estágio `applying_rules`).

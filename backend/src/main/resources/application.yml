@@ -39,6 +39,11 @@ app:
       connect-timeout: 5s
       request-timeout: 30s
       max-redirects: 3
+  worker:
+    enabled: true
+    timeout: 5m
+    max-heap: 768m
+    poll-interval-ms: 1000
 
 server:
   port: ${SERVER_PORT:8080}

@@ -2,20 +2,20 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-20
-revisar_quando: mudar fontes, upload/staging, extração segura, limites, diagnósticos de ingestão ou ciclo de vida do snapshot
+revisar_quando: mudar fontes, upload/staging, extração segura, limites, diagnósticos de ingestão, ciclo de vida do snapshot ou o acionamento pelo worker
 ---
 
 # Arquitetura — Ingestão de snapshots
 
-Dono do contrato de **ingestão de fontes não confiáveis**: upload/staging, download GitHub, extração manual segura, limites, diagnósticos, erros e ciclo de vida do snapshot. A decisão está em [ADR-0009](../adr/0009-ingestao-e-codigo-nao-confiavel.md), os limites em [ADR-0008](../adr/0008-contas-fila-e-limites.md) e os códigos em [ADR-0013](../adr/0013-codigos-de-erro-da-api-em-ingles.md). Schema/volume em [persistencia.md](persistencia.md); autenticação/ownership em [plataforma.md](plataforma.md); status em [estado.md](../estado.md). **F3b cobre ZIP e F3c cobre GitHub público**; fila/worker na F3d e quotas/cancelamento/limpeza na F3e.
+Dono do contrato de **ingestão de fontes não confiáveis**: upload/staging, download GitHub, extração manual segura, limites, diagnósticos, erros e ciclo de vida do snapshot. A decisão está em [ADR-0009](../adr/0009-ingestao-e-codigo-nao-confiavel.md), os limites em [ADR-0008](../adr/0008-contas-fila-e-limites.md) e os códigos em [ADR-0013](../adr/0013-codigos-de-erro-da-api-em-ingles.md). Schema/volume em [persistencia.md](persistencia.md); autenticação/ownership/fila/worker em [plataforma.md](plataforma.md); status em [estado.md](../estado.md). **F3b cobre ZIP, F3c cobre GitHub público e F3d aciona a ingestão pelo worker**; quotas/cancelamento/limpeza ficam para F3e.
 
 ## 1. Fronteira
 
 - **Fonte não confiável, nunca executada:** ZIP e tarball são dados; não há build, script, hook, `git clone`, `unzip`/`tar` de sistema, recursão em arquivos internos nem leitura fora do workspace. Nenhum trecho de código é copiado para banco/modelo; o snapshot contém apenas arquivos relativos.
 - **ZIP (F3b):** upload autenticado com staging limitado; `Snapshot pending` + `AnalysisRun queued`; `SnapshotIngestionService.ingest(snapshotId, runId)` extrai para `snapshots/<snapshotId>` (`ready`/`failed`) e registra diagnósticos.
 - **GitHub público (F3c):** URL estrita; `Snapshot pending` + `AnalysisRun queued` sem rede na API; `GitHubIngestionService.ingest(snapshotId, runId)` resolve commit pela API, baixa tarball oficial em streaming com allowlist/redirects/timeouts, extrai `.tar.gz` seguro e publica `ready`/`failed` com hash/refs/diagnósticos.
-- **Sem execução assíncrona ainda:** nenhum worker/fila existe até a F3d; envios ficam `pending/queued` até lá. A extração é executada pelos serviços e provada nos testes; não há deploy nesta fatia.
-- **Fora da F3c:** fila/worker/estágios/progresso (F3d), quotas de usuário/armazenamento, cancelamento, recuperação/heartbeat, limpeza 24 h e kill switches (F3e), GitHub privado/token, UI/regras/IA.
+- **Execução assíncrona (F3d):** a API só registra `pending/queued`; o worker único reivindica o run e, no estágio `ingesting`, chama `SnapshotIngestionService`/`GitHubIngestionService` conforme `source_type` quando o snapshot está `pending` ([plataforma.md §6](plataforma.md#6-fila-worker-e-execução-f3d)). Snapshot `ready` é aceito sem reingestão; falha de ingestão marca o snapshot `failed` e o run `failed` com o mesmo código estável; o worker Java só roda com snapshot `ready`. Extração ZIP/GitHub continua provada diretamente nos testes de ingestão e ponta a ponta nos testes da fila.
+- **Fora da F3d:** cancelamento, recuperação/heartbeat, quotas de usuário/armazenamento/fila, limpeza 24 h e kill switches (F3e), GitHub privado/token, UI/regras/IA.
 
 ## 2. Submissão ZIP
 
@@ -31,7 +31,7 @@ Dono do contrato de **ingestão de fontes não confiáveis**: upload/staging, do
 | Sucesso | **202** `{"snapshotId","runId","status":"queued"}` |
 
 - **Streaming/staging:** blocos para `tmp/ingest/<snapshotId>.zip` (nome derivado do UUID), SHA-256 incremental, teto 10 MiB; temporário removido em falha. `content_hash` = SHA-256 do ZIP; `content_ref = "zip:<sha256>"`; `source_ref` = nome base sanitizado (sem diretório/controle, ≤120 chars, fallback `upload.zip`).
-- **Registro atômico:** na transação com lock do projeto cria `Snapshot` (`source_type=zip`, `status=pending`, `root_path=snapshots/<snapshotId>`) + `AnalysisRun` (`queued`, `progress=0`); falha de banco remove o staging.
+- **Registro atômico:** na transação com lock do projeto cria `Snapshot` (`source_type=zip`, `status=pending`, `root_path=snapshots/<snapshotId>`) + `AnalysisRun` (`queued`, `stage=queued`, `progress=0`); falha de banco remove o staging.
 
 ## 3. Submissão GitHub
 
@@ -45,7 +45,7 @@ Dono do contrato de **ingestão de fontes não confiáveis**: upload/staging, do
 | Sucesso | **202** `{"snapshotId","runId","status":"queued"}` (sem chamada de rede) |
 
 - **URL estrita:** somente `https://github.com/<owner>/<repo>` ou `.../tree/<ref>`; rejeita HTTP, userinfo, porta, query, fragmento, `%`, `\`, espaços/controle, barras extras, `..`, host parecido/outro host e limites de tamanho (owner ≤39, repo ≤100, ref ≤200). `<ref>` pode conter `/` em segmentos válidos (`feature/x`). URL canônica é usada em `source_ref`/`content_ref` no pending.
-- **Registro:** `Snapshot` (`source_type=github`, `source_ref`/`content_ref` = URL canônica, `content_hash=NULL`, `status=pending`, `root_path=snapshots/<snapshotId>`) + `AnalysisRun` (`queued`); `V3__github_ingestion.sql` torna `content_hash` nullable. A resolução de repositório/ref é assíncrona: URL sintaticamente válida gera 202; repo privado/inexistente/ref inválida falha na ingestão como `REPOSITORY_NOT_FOUND`.
+- **Registro:** `Snapshot` (`source_type=github`, `source_ref`/`content_ref` = URL canônica, `content_hash=NULL`, `status=pending`, `root_path=snapshots/<snapshotId>`) + `AnalysisRun` (`queued`, `stage=queued`, `progress=0`); `V3__github_ingestion.sql` torna `content_hash` nullable. A resolução de repositório/ref é assíncrona: URL sintaticamente válida gera 202; repo privado/inexistente/ref inválida falha na ingestão como `REPOSITORY_NOT_FOUND`.
 - **Resolução de commit:** `GET https://api.github.com/repos/{owner}/{repo}/commits?sha=<ref>&per_page=1` (ou `?per_page=1` para branch default), extrai o primeiro `sha` (`^[0-9a-f]{40}$`). Sem token/credenciais do usuário; headers `Accept: application/vnd.github+json` e `User-Agent: mirante`.
 - **Download:** `GET https://codeload.github.com/{owner}/{repo}/tar.gz/<sha>` em streaming para `tmp/ingest/<snapshotId>.tar.gz` com SHA-256 incremental e teto **20 MiB** (`max-tarball-bytes`), sem confiar em `Content-Length`; excesso → `TARBALL_TOO_LARGE`.
 
@@ -60,13 +60,13 @@ Dono do contrato de **ingestão de fontes não confiáveis**: upload/staging, do
 
 ### 4.1 ZIP (`SnapshotIngestionService` + `ZipArchiveExtractor`)
 
-`ingest(snapshotId, runId)` exige snapshot `pending`, run `queued` do snapshot e staging regular ≤10 MiB; extrai com Apache Commons Compress (`ZipFile`) para `tmp/ingest/<snapshotId>.extract`, promove atomicamente para `snapshots/<snapshotId>` e atualiza `Snapshot.status=ready` + diagnósticos na mesma transação. Falha → `failed`, remove ZIP/extração/snapshot parcial e lança `IngestionException` (o worker F3d marcará o run failed).
+`ingest(snapshotId, runId)` exige snapshot `pending`, run `queued` do snapshot e staging regular ≤10 MiB; extrai com Apache Commons Compress (`ZipFile`) para `tmp/ingest/<snapshotId>.extract`, promove atomicamente para `snapshots/<snapshotId>` e atualiza `Snapshot.status=ready` + diagnósticos na mesma transação. Falha → `failed`, remove ZIP/extração/snapshot parcial e lança `IngestionException`; o worker F3d marca o run `failed` com o mesmo código.
 
 ### 4.2 Tarball GitHub (`GitHubIngestionService` + `TarGzArchiveExtractor`)
 
 - Resolve commit, baixa para `tmp/ingest/<snapshotId>.tar.gz`, extrai com `GzipCompressorInputStream` + `TarArchiveInputStream` (Commons Compress) para `tmp/ingest/<snapshotId>.extract` e promove atomicamente para `snapshots/<snapshotId>`.
 - **Prefixo GitHub:** todo tarball deve ter um único primeiro segmento `<repo>-<sha>/`; ele é removido e qualquer entrada fora dele ou com arquivo na raiz → `TARBALL_INVALID`. O diretório/entradas são validados antes do prefixo.
-- **Sucesso:** `status=ready`, `content_hash=SHA-256` do `.tar.gz`, `source_ref=https://github.com/<owner>/<repo>/commit/<sha>`, `content_ref=https://codeload.github.com/<owner>/<repo>/tar.gz/<sha>` e diagnósticos na mesma transação; `run` permanece `queued` até F3d. Falha → `failed` + limpeza de tarball/extração/snapshot parcial.
+- **Sucesso:** `status=ready`, `content_hash=SHA-256` do `.tar.gz`, `source_ref=https://github.com/<owner>/<repo>/commit/<sha>`, `content_ref=https://codeload.github.com/<owner>/<repo>/tar.gz/<sha>` e diagnósticos na mesma transação; o worker F3d segue para o estágio `parsing` com o snapshot `ready` ([plataforma.md §6](plataforma.md#6-fila-worker-e-execução-f3d)). Falha → `failed`, run `failed` com o mesmo código no worker, limpeza de tarball/extração/snapshot parcial.
 - Sem executar nada; submodules não são baixados/expandidos; ponteiros Git LFS são detectados e ignorados.
 
 **Limites (`app.ingestion.limits`, calibráveis; defaults ADR-0008):**
@@ -100,7 +100,7 @@ Borda ZIP: `spring.servlet.multipart.max-file-size=10MB`, `max-request-size=11MB
 
 ## 5. Catálogo de erros de ingestão (ADR-0013)
 
-Envelope da API `{"error":{"code","message"}}`; falhas de snapshot ficam no snapshot e serão expostas pelo run na F3d. Mensagens pt-BR, sem caminho absoluto/conteúdo/segredo/stacktrace/SQL:
+Envelope da API `{"error":{"code","message"}}`; falhas de snapshot ficam no snapshot e, quando a execução é acionada pelo worker (F3d), são copiadas para `analysis_run.error_code`/`error_message` e o run fica `failed` (consultável em `GET /api/runs/{runId}/status`, [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d)). Mensagens pt-BR, sem caminho absoluto/conteúdo/segredo/stacktrace/SQL:
 
 | Código | Onde | Significado |
 |---|---|---|
@@ -124,8 +124,8 @@ Envelope da API `{"error":{"code","message"}}`; falhas de snapshot ficam no snap
 
 ## 6. Ciclo de vida e volume
 
-- **Estados:** `Snapshot.status` `pending → ready | failed`; `AnalysisRun.status` nasce `queued` e permanece assim até F3d. Snapshot `ready` é imutável; `failed` não tem diretório em `snapshots/`.
-- **Layout:** `tmp/ingest/<snapshotId>.zip`/`.tar.gz` (staging), `tmp/ingest/<snapshotId>.extract` (extração), `snapshots/<snapshotId>/` (final). Sucesso remove staging; falha remove staging, extração e snapshot parcial. Exclusão de projeto remove staging dos snapshots do projeto ([persistencia.md](persistencia.md)).
+- **Estados:** `Snapshot.status` `pending → ready | failed`; `AnalysisRun.status` `queued → running → succeeded | failed` pelo worker único (estágios/progresso em [plataforma.md §6](plataforma.md#6-fila-worker-e-execução-f3d)). Snapshot `ready` é imutável; `failed` não tem diretório em `snapshots/`; não há retry automático de ingestão na F3d.
+- **Layout:** `tmp/ingest/<snapshotId>.zip`/`.tar.gz` (staging), `tmp/ingest/<snapshotId>.extract` (extração), `snapshots/<snapshotId>/` (final) e `tmp/worker/<runId>/` (workspace/saída do worker, removido ao fim); staging e `tmp/worker` em [persistencia.md §5](persistencia.md#5-volume-e-artefatos). Sucesso remove staging; falha remove staging, extração e snapshot parcial. Exclusão de projeto remove staging dos snapshots do projeto ([persistencia.md](persistencia.md)).
 - **Órfãos:** crash entre staging/download/banco/worker pode deixar temporários ou parciais; a varredura com retenção de 24 h entra na F3e. A exclusão normal de projeto limpa DB + volume.
 
 ## 7. Testes críticos
@@ -135,4 +135,4 @@ Envelope da API `{"error":{"code","message"}}`; falhas de snapshot ficam no snap
 - `TarGzArchiveExtractorTest`: prefixo único, PAX/long path, traversal/absoluto/`\`/`:`/symlink/hardlink/FIFO, tarball corrompido/vazio, limites, ratio, >2 MiB, ZIP aninhado, magic e LFS com diagnósticos.
 - `JdkGitHubTransportTest`: servidor local efêmero, headers, `302` não seguido automaticamente.
 - `GitHubIngestionIntegrationTest` (HTTP real + Testcontainers + transporte falso): 202/pending/`content_hash=NULL`/run queued sem rede; 401/403/404/400/JSON; URL inválida; redirect permitido/negado/loop; metadados 401/403/403-rate-limit/404/409/429/5xx/JSON/sha/rede; tarball 404/5xx/>20 MiB/vazio/corrupto; `ready` com hash/refs/diagnósticos/staging limpo; falhas `failed`/limpo.
-- `ApiIntegrationTest`/`PlatformIntegrationTest`/`Zip*` e testes de contrato/worker/frontend continuam verdes; **JaCoCo** bundle ≥70% e `com.mirante.api`/`com.mirante.platform`/`com.mirante.ingestion` ≥60%; números atuais em [estado.md](../estado.md).
+- `ApiIntegrationTest`/`PlatformIntegrationTest`/`Zip*` e testes de contrato/worker/frontend continuam verdes; `RunQueueIntegrationTest` (F3d) cobre ZIP/GitHub via API → worker Java real e falhas de ingestão → run `failed` com código estável; **JaCoCo** bundle ≥70% e `com.mirante.api`/`com.mirante.platform`/`com.mirante.ingestion`/`com.mirante.queue` ≥60%; números atuais em [estado.md](../estado.md).

@@ -57,10 +57,10 @@ jobs:
           cache-dependency-path: |
             backend/pom.xml
             workers/java/pom.xml
-      - name: Verificar backend
-        run: ./scripts/check-backend.sh
       - name: Verificar worker Java
         run: ./scripts/check-worker-java.sh
+      - name: Verificar backend
+        run: ./scripts/check-backend.sh
 
   frontend:
     runs-on: ubuntu-latest

@@ -12,11 +12,11 @@ echo "==> [1/5] Contratos e configuração"
 echo "==> [2/5] Documentação"
 node scripts/check-docs.mjs
 
-echo "==> [3/5] Backend"
-./scripts/check-backend.sh
-
-echo "==> [4/5] Worker Java"
+echo "==> [3/5] Worker Java"
 ./scripts/check-worker-java.sh
+
+echo "==> [4/5] Backend"
+./scripts/check-backend.sh
 
 echo "==> [5/5] Frontend"
 if [ ! -d frontend/node_modules ] || [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]; then

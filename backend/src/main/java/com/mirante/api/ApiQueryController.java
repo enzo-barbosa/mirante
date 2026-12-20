@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Endpoints HTTP locais de consulta do modelo persistido (sem autenticação até a F3). */
+/** Endpoints HTTP de consulta do modelo persistido e status do run (F2d/F3d), autenticados/owner-only desde F3a. */
 @RestController
 @RequestMapping("/api/runs/{runId}")
 public class ApiQueryController {
@@ -21,6 +21,11 @@ public class ApiQueryController {
   @GetMapping
   public ApiDtos.RunSummary run(@PathVariable UUID runId) {
     return service.run(runId);
+  }
+
+  @GetMapping("/status")
+  public ApiDtos.RunStatusView status(@PathVariable UUID runId) {
+    return service.runStatus(runId);
   }
 
   @GetMapping("/overview")

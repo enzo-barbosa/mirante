@@ -3,3 +3,7 @@ server:
     session:
       cookie:
         secure: false
+
+app:
+  worker:
+    enabled: false
