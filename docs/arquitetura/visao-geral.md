@@ -41,7 +41,7 @@ Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Cad
 | `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend + worker Java, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
 | `docs/` | Memória e contratos do projeto ([matriz de autoridade](../README.md)) | Não registra sessão de IA |
 
-Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma` (F3a), `ingestao` (F3b); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8); `plataforma` e `ingestao` já existem, os demais nascem nas fases indicadas.
+Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma` (F3a), `ingestao` (F3b–F3c); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8); `plataforma` e `ingestao` já existem, os demais nascem nas fases indicadas.
 
 ## Stack
 
