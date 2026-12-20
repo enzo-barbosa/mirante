@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: seguranca
-atualizado: 2026-12-19
+atualizado: 2026-12-20
 revisar_quando: uma fase adicionar nova superfície de entrada, novo segredo ou novo tipo de conteúdo não confiável
 ---
 
@@ -23,6 +23,7 @@ Dono do **threat model, política de segredos, guardrails e checklist**. Regras 
 | **Zip slip, symlink, zip bomb** | Extração manual (sem `unzip` de sistema) com Apache Commons Compress: rejeitar caminho absoluto, `..`, symlink/hardlink/arquivo especial; validar caminho canônico dentro do workspace; tetos de entradas, tamanho total, tamanho por entrada e razão de compressão; ZIP aninhado ignorado; erro vira código catalogado (`ZIP_INVALIDO`, `ZIP_MUITO_GRANDE`, `LIMITE_ARQUIVOS_EXCEDIDO`…). | F3 |
 | **DoS nos parsers** | Workers em subprocesso com timeout, teto de memória (`-Xmx`, `--max-old-space-size`) e saída em arquivo; arquivos acima do limite ignorados com diagnóstico; XML do `pom.xml` sem DTD/entidades externas (XXE); YAML com loader seguro (sem tipos arbitrários); JSON com limite de profundidade/tamanho; bins ignorados. | F2/F3 |
 | **Fatos/artefatos e volume** | Fatos JSON validados (campos/refs/duplicidades) e limitados a 64 MiB; `producerId`/versão/schema em segmento allowlist; caminho relativo validado (sem absoluto/`\`/`..`); escrita atômica e sem sobrescrita; `error_message`/diagnósticos sem copy de fatos, SQL ou segredo; rollback do modelo em falha de publicação. | F2c |
+| **Trecho de evidência e API de consulta** | API HTTP local F2d **sem autenticação até F3** (não exposta em deploy; F3 adiciona login/owner/404 terceiro); só runs `succeeded`; snippet lê apenas `app.storage.root` + `snapshot.root_path` + `evidence.path` relativos validados e canônicos dentro do snapshot (rejeita vazio/absoluto/`\`/`.`/`..`/symlink que escape), arquivo regular ≤1 MiB, UTF-8 estrito, `contextLines`/`maxLines` e teto de 64 KiB de texto, devolvido como dado JSON (sem HTML); erros genéricos sem caminho absoluto/stacktrace/SQL/fonte/segredo. | F2d |
 | **Execução de código do projeto analisado** | Nunca rodar `mvn`, `npm`, build, script, hook, annotation processor ou instalar dependências do repositório; parsers usam apenas bibliotecas nossas; worker TS usa TypeScript Compiler API como biblioteca, não o `tsc` do projeto. | F2/F5 |
 | **Vazamento de segredos do servidor para worker** | Subprocesso com ambiente mínimo e sanitizado: não herda chave de LLM, segredo OAuth, senha do banco, token GitHub; argumentos fixos, sem shell; caminhos de workspace gerados por ID, nunca pelo cliente. | F2/F3 |
 | **XSS por nomes/trechos de código** | React escapa por padrão; **proibido** `dangerouslySetInnerHTML` com conteúdo de repositório (regra de ESLint no frontend); trechos renderizados como texto puro; sem `innerHTML`/HTML cru de Markdown; CSP e headers de segurança no deploy. | F0 (regra) / F4 |
