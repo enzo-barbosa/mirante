@@ -9,6 +9,8 @@ import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 /** Envelope estável de erro da API: sem stacktrace, SQL, fonte ou segredo na resposta. */
 @RestControllerAdvice
@@ -28,6 +30,18 @@ public class ApiExceptionHandler {
   })
   public ResponseEntity<ApiDtos.ErrorResponse> handleInvalidParameter(Exception exception) {
     return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Parâmetro inválido");
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<ApiDtos.ErrorResponse> handleUploadTooLarge(
+      MaxUploadSizeExceededException exception) {
+    return error(
+        HttpStatus.PAYLOAD_TOO_LARGE, "ZIP_TOO_LARGE", "Arquivo ZIP acima do limite");
+  }
+
+  @ExceptionHandler(MultipartException.class)
+  public ResponseEntity<ApiDtos.ErrorResponse> handleMultipart(MultipartException exception) {
+    return error(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Upload inválido");
   }
 
   @ExceptionHandler(RuntimeException.class)

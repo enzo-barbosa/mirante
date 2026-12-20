@@ -112,16 +112,75 @@ public class ArtifactStorage {
   /** Remove snapshots/<id> e runs/<id> de um projeto excluído, sem seguir symlinks. */
   public void deleteDataDirectories(Collection<UUID> snapshotIds, Collection<UUID> runIds) {
     for (UUID snapshotId : snapshotIds) {
-      deleteTree(root().resolve("snapshots").resolve(snapshotId.toString()));
+      deleteTree(snapshotDirectory(snapshotId));
+      deleteTree(ingestionStagingFile(snapshotId, ".zip"));
+      deleteTree(ingestionStagingFile(snapshotId, ".extract"));
     }
     for (UUID runId : runIds) {
       deleteTree(root().resolve("runs").resolve(runId.toString()));
     }
   }
 
-  private void deleteTree(Path target) {
+  public Path ingestionStagingDirectory() {
+    return root().resolve("tmp").resolve("ingest");
+  }
+
+  public Path zipStagingFile(UUID snapshotId) {
+    return ingestionStagingFile(snapshotId, ".zip");
+  }
+
+  public Path extractionStagingDirectory(UUID snapshotId) {
+    return ingestionStagingFile(snapshotId, ".extract");
+  }
+
+  public void deleteIngestionStaging(UUID snapshotId) {
+    deleteTree(zipStagingFile(snapshotId));
+    deleteTree(extractionStagingDirectory(snapshotId));
+  }
+
+  public void deleteSnapshotDirectory(UUID snapshotId) {
+    deleteTree(snapshotDirectory(snapshotId));
+  }
+
+  /** Move a extração temporária para snapshots/<id> de forma atômica (fallback move). */
+  public void promoteExtraction(UUID snapshotId, Path stagingDirectory) {
+    if (stagingDirectory == null) {
+      throw new StorageException("ARTIFACT_INVALID", "staging de extração ausente");
+    }
+    Path staged = extractionStagingDirectory(snapshotId);
+    if (!staged.equals(stagingDirectory.toAbsolutePath().normalize())) {
+      throw new StorageException("ARTIFACT_INVALID", "staging de extração inválido");
+    }
+    Path target = snapshotDirectory(snapshotId);
+    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+      throw new StorageException("ARTIFACT_EXISTS", "snapshot já existe no volume");
+    }
+    try {
+      Files.createDirectories(target.getParent());
+      try {
+        Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(staged, target);
+      }
+    } catch (IOException e) {
+      throw new StorageException("ARTIFACT_WRITE_FAILED", "falha ao promover snapshot", e);
+    }
+  }
+
+  private Path ingestionStagingFile(UUID snapshotId, String suffix) {
+    if (snapshotId == null) {
+      throw new StorageException("ARTIFACT_INVALID", "snapshotId ausente");
+    }
+    return ingestionStagingDirectory().resolve(snapshotId + suffix);
+  }
+
+  /** Remove uma árvore dentro do volume sem seguir symlinks. */
+  public void deleteTree(Path target) {
+    if (target == null) {
+      throw new StorageException("ARTIFACT_INVALID", "diretório ausente");
+    }
     Path normalized = target.toAbsolutePath().normalize();
-    if (!normalized.startsWith(root())) {
+    if (!normalized.startsWith(root()) || normalized.equals(root())) {
       throw new StorageException("ARTIFACT_INVALID", "diretório fora do volume");
     }
     if (!Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)) return;
