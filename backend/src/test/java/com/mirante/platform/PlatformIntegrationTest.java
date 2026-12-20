@@ -294,6 +294,8 @@ class PlatformIntegrationTest {
       assertError(
           anonymous.get("/api/runs/" + absentRun + suffix), 401, "UNAUTHENTICATED");
     }
+    assertError(
+        anonymous.get("/api/runs/" + absentRun + "/status"), 401, "UNAUTHENTICATED");
     assertError(anonymous.get("/api/auth/me"), 401, "UNAUTHENTICATED");
     assertError(anonymous.get("/api/projects"), 401, "UNAUTHENTICATED");
     assertThat(anonymous.get("/actuator/health").statusCode()).isEqualTo(200);
@@ -323,14 +325,27 @@ class PlatformIntegrationTest {
     for (String suffix : RUN_SUFFIXES) {
       assertError(alice.get("/api/runs/" + runId + suffix), 409, "RUN_NOT_SUCCEEDED");
     }
+    HttpResponse<String> status = alice.get("/api/runs/" + runId + "/status");
+    assertThat(status.statusCode()).isEqualTo(200);
+    JsonNode statusBody = json(status);
+    assertThat(statusBody.path("runId").asString()).isEqualTo(runId.toString());
+    assertThat(statusBody.path("status").asString()).isEqualTo("queued");
+    assertThat(statusBody.path("stage").asString()).isEqualTo("queued");
+    assertThat(statusBody.path("progress").asInt()).isZero();
+    assertThat(statusBody.path("error").isNull()).isTrue();
+    assertThat(statusBody.path("createdAt").asString()).isNotBlank();
+    assertThat(statusBody.path("startedAt").isNull()).isTrue();
+    assertThat(statusBody.path("finishedAt").isNull()).isTrue();
     assertError(
-        alice.get("/api/runs/" + UUID.randomUUID()), 404, "RUN_NOT_FOUND");
+        alice.get("/api/runs/" + UUID.randomUUID() + "/status"), 404, "RUN_NOT_FOUND");
 
     TestClient bob = new TestClient();
     login(bob, "bob-" + UUID.randomUUID() + "@example.com", "Bob");
     for (String suffix : RUN_SUFFIXES) {
       assertError(bob.get("/api/runs/" + runId + suffix), 404, "RUN_NOT_FOUND");
     }
+    assertError(
+        bob.get("/api/runs/" + runId + "/status"), 404, "RUN_NOT_FOUND");
     assertThat(json(bob.get("/api/projects")).path("items")).isEmpty();
     assertError(
         bob.delete("/api/projects/" + projectId, csrf(bob)),

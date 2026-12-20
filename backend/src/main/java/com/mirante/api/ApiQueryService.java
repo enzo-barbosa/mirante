@@ -50,6 +50,27 @@ public class ApiQueryService {
         new ApiDtos.CoverageView(queries.coverageMetrics(runId)));
   }
 
+  public ApiDtos.RunStatusView runStatus(UUID runId) {
+    UUID userId = currentUser.requireUserId();
+    if (!queries.ownsRun(runId, userId)) throw runNotFound();
+    var run = runs.findById(runId).orElseThrow(ApiQueryService::runNotFound);
+    ApiDtos.RunErrorView error =
+        run.errorCode == null
+            ? null
+            : new ApiDtos.RunErrorView(
+                run.errorCode, run.errorMessage == null ? "" : run.errorMessage);
+    return new ApiDtos.RunStatusView(
+        run.id,
+        run.status,
+        run.stage,
+        run.progress,
+        error,
+        run.createdAt,
+        run.startedAt,
+        run.finishedAt,
+        run.updatedAt);
+  }
+
   public ApiDtos.Overview overview(UUID runId) {
     requireReadableRun(runId);
     Map<String, ApiDtos.ModuleOverview> modules = new TreeMap<>();

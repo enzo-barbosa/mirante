@@ -1,5 +1,6 @@
 package com.mirante.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +25,19 @@ public final class ApiDtos {
       Map<String, Object> versions,
       Map<String, Object> summary,
       CoverageView coverage) {}
+
+  public record RunErrorView(String code, String message) {}
+
+  public record RunStatusView(
+      UUID runId,
+      String status,
+      String stage,
+      int progress,
+      RunErrorView error,
+      Instant createdAt,
+      Instant startedAt,
+      Instant finishedAt,
+      Instant updatedAt) {}
 
   public record NodeSummary(
       String key, String kind, String name, String qualifiedName, String layer) {}
