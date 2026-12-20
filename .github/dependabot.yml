@@ -63,6 +63,23 @@ updates:
           - minor
           - patch
 
+  - package-ecosystem: npm
+    directory: /workers/ts
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      worker-ts-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -81,5 +98,5 @@ updates:
           - minor
           - patch
 
-# `workers/ts` (npm) e `docker` entram nas fases que criarem esses manifestos (F5/F8).
+# `docker` entra em F8, quando o Dockerfile/manifesto de imagem existir.
 # Atualizações do Dependabot abrem PR e passam pelo CI; não há auto-merge — `main` só recebe por PR revisado.

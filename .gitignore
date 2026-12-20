@@ -17,6 +17,8 @@ frontend/dist/
 frontend/coverage/
 frontend/test-results/
 frontend/playwright-report/
+workers/ts/dist/
+workers/ts/dist-test/
 *.tsbuildinfo
 
 # IDE e editores
