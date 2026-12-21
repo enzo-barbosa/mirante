@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: documentacao
-atualizado: 2026-12-20
+atualizado: 2026-12-21
 revisar_quando: um documento dono nascer, morrer ou um fato mudar de dono
 ---
 
@@ -21,7 +21,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Vocabulário canônico, sinônimos proibidos, mapeamento schema (inglês) ↔ docs/UI (pt-BR) | [glossario.md](glossario.md) | todos os demais |
 | Componentes, fronteiras, stack, invariantes e fluxo de dados da arquitetura | [arquitetura/visao-geral.md](arquitetura/visao-geral.md) | README, ADRs (só a razão) |
 | Contrato semântico do modelo: nós, relações, fluxos, achados, evidência, derivação, confiança, versão | [arquitetura/modelo-arquitetural.md](arquitetura/modelo-arquitetural.md) + [contracts/schemas/model/v0/](../contracts/schemas/model/v0/) | demais docs citam o contrato, não o redefinem |
-| Extração, resolução e cobertura dos workers Java/Spring e TypeScript/React: layout, limites, chaves, fatos v0, heurísticas, chamadas/externos, componentes/hooks/renders/httpCalls/rotas, cobertura e diagnósticos | [arquitetura/analisadores.md](arquitetura/analisadores.md) + [`facts` v0](../contracts/schemas/facts/v0/facts.schema.json) | estado (status), modelo (semântica do modelo), testes (gate) |
+| Extração, resolução e cobertura dos workers Java/Spring e TypeScript/React: layout, limites, chaves, fatos v0 (inclui `ruleFacts`), heurísticas, chamadas/externos, componentes/hooks/renders/httpCalls/rotas, cobertura e diagnósticos | [arquitetura/analisadores.md](arquitetura/analisadores.md) + [`facts` v0](../contracts/schemas/facts/v0/facts.schema.json) | estado (status), modelo (semântica do modelo), testes (gate) |
 | Correlação multi-fatos `facts v0 → modelo v0` (evidências, layers backend/frontend, interface dispatch, `http-call-binding`, cobertura agregada) e fluxos backend/e2e (algoritmo/orçamentos) | [arquitetura/correlacao.md](arquitetura/correlacao.md) | modelo (semântica do modelo), analisadores (fatos), persistência (schema) |
 | Persistência PostgreSQL/volume, DDL/Flyway, JPA × JdbcClient, publicação atômica/rollback, versões, consultas SQL e API HTTP de consulta (rotas, filtros, limites, erros, snippet seguro) | [arquitetura/persistencia.md](arquitetura/persistencia.md) | ADR-0005 (decisão), correlação (modelo), estado (status) |
 | Contas Google, sessão no servidor, CSRF, perfis de login, ownership, API de projetos, fila/worker, estágios/progresso, cancelamento/heartbeat/recuperação, quotas/kill switch/retenção e API de status | [arquitetura/plataforma.md](arquitetura/plataforma.md) | ADR-0008 (decisão), ADR-0013 (códigos), persistência (schema/API), ingestão (fontes), estado (status) |
