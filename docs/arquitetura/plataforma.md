@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-20
+atualizado: 2026-12-21
 revisar_quando: mudar autenticação, sessão, CSRF, perfis de login, ownership, API de projetos, fila/worker/estágios/progresso, cancelamento/heartbeat/recuperação, limites/quotas/kill switch/retenção, API de status ou catálogo de erros de plataforma
 ---
 
@@ -15,7 +15,7 @@ Dono do contrato de **contas Google, sessão no servidor, CSRF, perfis de login,
 - **Contrato F3d:** fila no banco (`analysis_run`), worker único, estágios/progresso, execução de ingestão pendente, worker Java em subprocesso isolado e publicação atômica até `succeeded`/`failed`; `GET /api/runs/{runId}/status` permite ao dono acompanhar qualquer status.
 - **Contrato F3e-1:** `POST /api/runs/{runId}/cancel` (queued/running), heartbeat do worker, sinal de cancelamento e recuperação no startup de runs presos em `running` (`ANALYSIS_INTERRUPTED`/`cancelled`), com `V4` (`heartbeat_at`/`cancel_requested_at`/status `cancelled`).
 - **Contrato F3e-2:** quotas de run ativo/fila/armazenamento nas submissões, kill switch `app.ingestion.enabled`, retenção/limpeza de 24 h e órfãos, eventos de ciclo de vida/limpeza e fechamento da F3; sem migração/ADR novo.
-- **Explicitamente fora da F3 (próximas fases):** UI (F4), worker TS/React (F5), regras/achados (F6), IA (F7) e deploy/operação (F8). O estágio `applying_rules` é pass-through sem regras até F6.
+- **Explicitamente fora da F3 (próximas fases):** UI (F4), worker TS/React (F5), motor de regras/achados (F6b; o estágio `applying_rules` executa o `RuleEngine`), IA (F7) e deploy/operação (F8).
 - **Sem RLS, papéis administrativos ou times:** o dono do projeto é o usuário da sessão; autorização acontece no serviço.
 
 ## 2. Perfis, OAuth e configuração
@@ -87,7 +87,7 @@ A fila é a própria tabela `analysis_run`; não há broker, Redis ou fila em me
 | Ingestão | `running` | `ingesting` | 10 | Snapshot `pending`: chama `SnapshotIngestionService` (ZIP) ou `GitHubIngestionService` (GitHub) pelo `source_type`; snapshot `ready` é aceito sem reingestão; ausência/status inválido/fonte desconhecida → `INGESTION_FAILED`. |
 | Fatos | `running` | `parsing` | 30 | Executa o worker Java em subprocesso sobre o snapshot e, quando há workspace frontend detectável, o worker TypeScript em subprocesso Node isolado; cada saída fica em `tmp/worker/<runId>/facts.json` durante sua execução e o diretório é limpo ao final. |
 | Correlação | `running` | `correlating` | 55 | `AnalysisPipelineService.prepare` valida fatos, correlaciona, gera fluxos e grava o artefato de fatos. |
-| Regras | `running` | `applying_rules` | 75 | Pass-through sem regras até F6. |
+| Regras | `running` | `applying_rules` | 75 | `AnalysisPipelineService.applyRules` executa o `RuleEngine` determinístico sobre o modelo + `ruleFacts` (F6b): gera `findings`, diagnósticos `RULE_ERROR`/`RULE_LOW_CONFIDENCE`, cobertura `rules.*` e `rulesetVersion`; erro de regra não derruba o run; `low` não vira achado. |
 | Publicação | `running` | `publishing` | 90 | Publicação atômica do modelo/fluxos/cobertura/artefato e atualização do run. |
 | Sucesso | `succeeded` | `published` | 100 | `versions`/`summary` preenchidos, `error_*` nulos, `finished_at`; consultas F2 liberadas. |
 | Falha | `failed` | `failed` | mantido | `error_code`/`error_message` sanitizada, `finished_at`; sem modelo parcial; artefato recém-gravado é removido. |

@@ -11,8 +11,9 @@ Dono do contrato de **correlação `facts v0 → modelo v0`** (multi-fatos Java+
 
 ## 1. Fronteira
 
-A correlação roda no backend **fora do banco**, consome um ou mais artefatos `facts v0` (Java e, quando o snapshot tem frontend, TypeScript) e produz um `ModelArtifact` determinístico validado contra `model v0`. Não executa worker, não lê snapshot, não acessa rede e não decide persistência/API. `correlationVersion = "2"` e `flowBuilderVersion = "2"` ficam registrados em `analysis_run.versions`; `model v0` e `facts v0` não mudam. Achados (`findings`) ficam **vazios** até F6 (o schema já prevê a lista).
+A correlação roda no backend **fora do banco**, consome um ou mais artefatos `facts v0` (Java e, quando o snapshot tem frontend, TypeScript) e produz um `ModelArtifact` determinístico validado contra `model v0`. Não executa worker, não lê snapshot, não acessa rede e não decide persistência/API. `correlationVersion = "2"` e `flowBuilderVersion = "2"` ficam registrados em `analysis_run.versions`; `model v0` e `facts v0` não mudam. A correlação devolve `findings` vazio; o motor de regras pós-correlação (`applying_rules`, [regras-desempenho.md](regras-desempenho.md)) acrescenta os achados ao mesmo `ModelArtifact` antes da publicação.
 
+- **Saída antes das regras:** nós/relações/fluxos/evidências/diagnósticos/cobertura da correlação; `model.findings = 0` e `rules.*` ausentes até o `RuleEngine` (F6b).
 - **Validação de fatos:** `FactsValidator` verifica versão `v0`, worker/versão, `language` ∈ `java`/`typescript`, kinds/derivações/confianças/evidence spans e paths relativos (sem `/` inicial, `\`, `.` ou `..`), unicidade de chaves de nó/relação, unicidade semântica `(from,to,kind,discriminator)`, referências de `parentKey`/`fromKey`/`toKey`, `inferred` com `confidence/heuristicId/heuristicVersion`, diagnósticos (`code` `^[A-Z][A-Z0-9_]+$`, severidade, mensagem), `coverage.metrics` não negativas e, quando presente, o bloco aditivo `ruleFacts` (listas presentes, referências de nó/função, enums/booleanos/limites, `loopIds` existentes, duplicidades, `inferred` com heurística, `config` só `spring.jpa.open-in-view` com evidência `config`).
   - **Java:** `httpCalls` deve ser vazio.
   - **TypeScript:** `httpCalls[]` é validado (`callerKey` precisa existir em `nodes`, `httpMethod` ∈ `GET/POST/PUT/DELETE/PATCH/REQUEST`, `url` não vazio, `urlKind` ∈ `literal/template/dynamic`, evidências válidas); fatos vazios com diagnósticos (`TSCONFIG_*`, por exemplo) são aceitos.
@@ -79,7 +80,7 @@ Consome os `httpCalls` dos fatos TypeScript e os nós `endpoint` (metadata `http
 Objeto de inteiros ordenado, sem percentuais; persiste em `coverage` e alimenta a UI/regras:
 
 - `worker.<language>.<métrica>`: cópia de toda métrica de `facts.coverage.metrics` de cada artefato (ex.: `worker.java.call_sites`, `worker.typescript.http_calls`). Snapshots Java-only têm só `worker.java.*`.
-- `model.nodes`, `model.nodes.<kind>`, `model.unresolved_nodes`, `model.edges`, `model.edges.<kind>`, `model.evidence`, `model.diagnostics`, `model.flows`, `model.flow_steps`, `model.flows.truncated`, `model.findings` (0 até F6) e `correlation.interface_dispatch_edges`.
+- `model.nodes`, `model.nodes.<kind>`, `model.unresolved_nodes`, `model.edges`, `model.edges.<kind>`, `model.evidence`, `model.diagnostics`, `model.flows`, `model.flow_steps`, `model.flows.truncated`, `model.findings` (0 na saída da correlação; atualizado pelo `RuleEngine` em F6b) e `correlation.interface_dispatch_edges`.
 - `correlation.http_calls` (total de call sites TS processados), `correlation.http_calls_linked`, `correlation.http_calls_ambiguous`, `correlation.http_calls_unlinked`; invariante `total = linked + ambiguous + unlinked` (classificação por call site; `model.edges.http_calls` conta relações, inclusive uma por candidato ambíguo e uma por não vinculado).
 - Chaves por kind só aparecem quando há ao menos um nó/relação daquele kind; as demais são sempre emitidas.
 
