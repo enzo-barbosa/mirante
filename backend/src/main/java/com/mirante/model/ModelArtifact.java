@@ -9,7 +9,7 @@ public record ModelArtifact(
     List<ModelNode> nodes,
     List<ModelEdge> edges,
     List<ModelFlow> flows,
-    List<Object> findings,
+    List<ModelFinding> findings,
     List<ModelEvidence> evidence,
     List<ModelDiagnostic> diagnostics,
     ModelCoverage coverage) {}

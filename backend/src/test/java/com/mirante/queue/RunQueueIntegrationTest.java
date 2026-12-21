@@ -168,7 +168,7 @@ class RunQueueIntegrationTest {
     assertThat(run.finishedAt).isNotNull();
     assertThat(run.versions)
         .containsEntry("modelVersion", "v0")
-        .containsEntry("rulesetVersion", null);
+        .containsEntry("rulesetVersion", com.mirante.rules.RuleRegistry.rulesetVersion());
     assertThat(((Map<?, ?>) run.versions.get("adapters")).get("java-analyzer"))
         .isEqualTo("0.1.0");
     assertThat(run.summary).containsEntry("findings", 0);

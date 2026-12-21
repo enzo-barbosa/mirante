@@ -94,6 +94,8 @@ public class RunExecutionService {
       ensureNotCancelled(runId);
       state.updateStage(runId, "applying_rules", 75);
       ensureNotCancelled(runId);
+      prepared = pipeline.applyRules(prepared);
+      ensureNotCancelled(runId);
       state.updateStage(runId, "publishing", 90);
       String error = pipeline.publishPrepared(runId, prepared);
       if (error != null) {
