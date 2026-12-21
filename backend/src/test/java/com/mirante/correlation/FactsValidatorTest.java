@@ -146,6 +146,216 @@ class FactsValidatorTest {
     assertInvalid(withDiagnostics(List.of(new FactsArtifact.Diagnostic("GOOD_CODE", "warning", " ", "../x", 0, null, null, null, null))));
   }
 
+
+  @Test
+  void acceptsRuleFactsAndRejectsInvalidRuleFactsAndReferences() {
+    FactsArtifact withRules = withRuleFacts(valid, validRuleFacts());
+    FactsValidator.validate(withRules);
+
+    FactsArtifact.RuleFacts good = validRuleFacts();
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                List.of(new FactsArtifact.FunctionRule("function:java:missing#x()", "void", false, false, false, false)),
+                good.loops(),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                List.of(new FactsArtifact.FunctionRule(good.functions().get(0).functionKey(), "void", false, false, false, false)),
+                List.of(good.loops().get(0), good.loops().get(0)),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                List.of(new FactsArtifact.LoopRule("loop:x", good.loops().get(0).functionKey(), "bogus", true, codeEvidence())),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    FactsArtifact.CallSiteRule goodSite = good.callSites().get(0);
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                List.of(new FactsArtifact.CallSiteRule(goodSite.callerKey(), "function:java:missing#x()", goodSite.edgeKind(), "resolved", null, null, null, 0, true, goodSite.blockId(), 0, List.of(), List.of(), List.of(), codeEvidence())),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                List.of(new FactsArtifact.CallSiteRule(goodSite.callerKey(), goodSite.targetKey(), "calls", "inferred", null, null, null, 0, true, goodSite.blockId(), 0, List.of(), List.of(), List.of(), codeEvidence())),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                List.of(new FactsArtifact.CallSiteRule(goodSite.callerKey(), goodSite.targetKey(), "calls", "resolved", null, null, null, 0, true, goodSite.blockId(), 0, List.of("a"), List.of("a"), List.of("loop:missing"), codeEvidence())),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                good.callSites(),
+                List.of(new FactsArtifact.AssociationRule(good.associations().get(0).ownerTypeKey(), good.associations().get(0).ownerType(), "items", "OrderItem", "OneToMany", "BATCH", true, codeEvidence())),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                good.callSites(),
+                good.associations(),
+                List.of(new FactsArtifact.AssociationAccessRule(goodSite.callerKey(), good.associations().get(0).ownerTypeKey(), "items", "MAYBE", List.of(good.loops().get(0).id()), codeEvidence())),
+                good.repositoryQueries(),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                List.of(new FactsArtifact.RepositoryQueryRule(goodSite.callerKey(), List.of("offset"), false, false, codeEvidence())),
+                good.config())));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                List.of(new FactsArtifact.ConfigRule("spring.datasource.password", "true", configEvidence())))));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(
+                good.functions(),
+                good.loops(),
+                good.callSites(),
+                good.associations(),
+                good.associationAccesses(),
+                good.repositoryQueries(),
+                List.of(new FactsArtifact.ConfigRule("spring.jpa.open-in-view", "true", codeEvidence())))));
+    assertInvalid(
+        withRuleFacts(
+            valid,
+            new FactsArtifact.RuleFacts(null, List.of(), List.of(), List.of(), List.of(), List.of(), List.of())));
+  }
+
+  private FactsArtifact.RuleFacts validRuleFacts() {
+    String functionKey = "function:java:com.example.shop.service.OrderServiceImpl#place(Order)";
+    String typeKey = "type:java:com.example.shop.domain.Order";
+    String loopId = "loop:0123456789abcdef";
+    FactsArtifact.Evidence code = codeEvidence();
+    FactsArtifact.Evidence config = configEvidence();
+    return new FactsArtifact.RuleFacts(
+        List.of(new FactsArtifact.FunctionRule(functionKey, "Order", false, true, false, false)),
+        List.of(new FactsArtifact.LoopRule(loopId, functionKey, "foreach", true, code)),
+        List.of(
+            new FactsArtifact.CallSiteRule(
+                functionKey,
+                functionKey,
+                "calls",
+                "resolved",
+                null,
+                null,
+                null,
+                0,
+                true,
+                "block:0123456789abcdef",
+                0,
+                List.of("order"),
+                List.of("id"),
+                List.of(loopId),
+                code)),
+        List.of(
+            new FactsArtifact.AssociationRule(
+                typeKey,
+                "com.example.shop.domain.Order",
+                "items",
+                "OrderItem",
+                "OneToMany",
+                "LAZY",
+                false,
+                code)),
+        List.of(
+            new FactsArtifact.AssociationAccessRule(
+                functionKey, typeKey, "items", "LAZY", List.of(loopId), code)),
+        List.of(
+            new FactsArtifact.RepositoryQueryRule(
+                functionKey, List.of("pageable", "page"), false, true, code)),
+        List.of(new FactsArtifact.ConfigRule("spring.jpa.open-in-view", "true", config)));
+  }
+
+  private static FactsArtifact.Evidence codeEvidence() {
+    return new FactsArtifact.Evidence(
+        "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+        10,
+        5,
+        10,
+        30,
+        "code",
+        null);
+  }
+
+  private static FactsArtifact.Evidence configEvidence() {
+    return new FactsArtifact.Evidence(
+        "src/main/resources/application.yml", 3, 1, 3, 22, "config", null);
+  }
+
+  private static FactsArtifact withRuleFacts(FactsArtifact facts, FactsArtifact.RuleFacts ruleFacts) {
+    return new FactsArtifact(
+        facts.factsVersion(),
+        facts.workerId(),
+        facts.workerVersion(),
+        facts.language(),
+        facts.nodes(),
+        facts.edges(),
+        facts.httpCalls(),
+        facts.diagnostics(),
+        facts.coverage(),
+        ruleFacts);
+  }
+
   private FactsArtifact withNodes(List<FactsArtifact.Node> nodes) {
     return new FactsArtifact(valid.factsVersion(), valid.workerId(), valid.workerVersion(), valid.language(), nodes, valid.edges(), valid.httpCalls(), valid.diagnostics(), valid.coverage());
   }
