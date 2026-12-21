@@ -160,6 +160,10 @@ public class ModelCorrelationService {
         edges.stream().sorted(Comparator.comparing(ModelEdge::key)).toList();
     FlowBuilder.FlowBuildResult flowResult = flowBuilder.build(sortedNodes, sortedEdges);
 
+    for (FactsArtifact facts : orderedFacts) {
+      registerRuleFactEvidence(evidenceRegistry, facts);
+    }
+
     List<ModelDiagnostic> diagnostics = new ArrayList<>();
     for (FactsArtifact facts : orderedFacts) {
       for (FactsArtifact.Diagnostic diagnostic : facts.diagnostics()) {
@@ -217,6 +221,34 @@ public class ModelCorrelationService {
         .distinct()
         .sorted()
         .toList();
+  }
+
+  private void registerRuleFactEvidence(EvidenceRegistry registry, FactsArtifact facts) {
+    FactsArtifact.RuleFacts ruleFacts = facts.ruleFacts();
+    if (ruleFacts == null) return;
+    for (FactsArtifact.LoopRule item : ruleFacts.loops()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+    for (FactsArtifact.CallSiteRule item : ruleFacts.callSites()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+    for (FactsArtifact.AssociationRule item : ruleFacts.associations()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+    for (FactsArtifact.AssociationAccessRule item : ruleFacts.associationAccesses()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+    for (FactsArtifact.RepositoryQueryRule item : ruleFacts.repositoryQueries()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+    for (FactsArtifact.ConfigRule item : ruleFacts.config()) {
+      if (item != null && item.evidence() != null) register(registry, facts, item.evidence());
+    }
+  }
+
+  private void register(
+      EvidenceRegistry registry, FactsArtifact facts, FactsArtifact.Evidence evidence) {
+    registry.register("adapter", facts.workerId(), facts.workerVersion(), evidence);
   }
 
   private int addInterfaceDispatch(

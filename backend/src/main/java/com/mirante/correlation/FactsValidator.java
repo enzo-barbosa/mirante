@@ -38,6 +38,14 @@ public final class FactsValidator {
   private static final Set<String> HTTP_METHODS =
       Set.of("GET", "POST", "PUT", "DELETE", "PATCH", "REQUEST");
   private static final Set<String> URL_KINDS = Set.of("literal", "template", "dynamic");
+  private static final Set<String> LOOP_KINDS =
+      Set.of("for", "foreach", "while", "do", "stream", "foreach_call");
+  private static final Set<String> CALL_EDGE_KINDS = Set.of("calls", "calls_external");
+  private static final Set<String> ASSOCIATION_RELATIONS =
+      Set.of("OneToMany", "ManyToMany", "ManyToOne", "OneToOne");
+  private static final Set<String> FETCH_TYPES = Set.of("LAZY", "EAGER");
+  private static final Set<String> PAGINATION_KINDS =
+      Set.of("pageable", "sort", "page", "slice", "limit", "first", "top");
   private static final Pattern CODE = Pattern.compile("^[A-Z][A-Z0-9_]+$");
 
   private FactsValidator() {}
@@ -94,6 +102,9 @@ public final class FactsValidator {
 
     for (FactsArtifact.Diagnostic diagnostic : facts.diagnostics()) {
       validateDiagnostic(diagnostic);
+    }
+    if (facts.ruleFacts() != null) {
+      validateRuleFacts(facts.ruleFacts(), nodeKeys);
     }
     if (facts.coverage() != null) {
       if (facts.coverage().metrics() == null) throw error("coverage.metrics ausente");
@@ -157,6 +168,179 @@ public final class FactsValidator {
       throw error("urlKind inválido");
     }
     validateEvidence(httpCall.evidence());
+  }
+
+  private static void validateRuleFacts(FactsArtifact.RuleFacts ruleFacts, Set<String> nodeKeys) {
+    if (ruleFacts.functions() == null
+        || ruleFacts.loops() == null
+        || ruleFacts.callSites() == null
+        || ruleFacts.associations() == null
+        || ruleFacts.associationAccesses() == null
+        || ruleFacts.repositoryQueries() == null
+        || ruleFacts.config() == null) {
+      throw error("ruleFacts com lista ausente");
+    }
+    Set<String> functionKeys = new HashSet<>();
+    for (FactsArtifact.FunctionRule item : ruleFacts.functions()) {
+      if (item == null) throw error("ruleFacts.functions com item nulo");
+      requireKey(item.functionKey());
+      if (!nodeKeys.contains(item.functionKey())) {
+        throw error("ruleFacts.functions referencia nó inexistente");
+      }
+      if (!functionKeys.add(item.functionKey())) throw error("ruleFacts.functions duplicado");
+      requireText(item.returnType(), "returnType");
+      if (item.returnType().length() > 240) throw error("returnType > 240");
+      requireBoolean(item.returnsCollection(), "returnsCollection");
+      requireBoolean(item.transactional(), "transactional");
+      requireBoolean(item.readOnly(), "readOnly");
+      requireBoolean(item.async(), "async");
+    }
+    Set<String> loopIds = new HashSet<>();
+    for (FactsArtifact.LoopRule item : ruleFacts.loops()) {
+      if (item == null) throw error("ruleFacts.loops com item nulo");
+      requireLimitedText(item.id(), "loop.id", 128);
+      if (!loopIds.add(item.id())) throw error("ruleFacts.loops.id duplicado");
+      referenceNode(item.functionKey(), nodeKeys, "ruleFacts.loops.functionKey");
+      if (!LOOP_KINDS.contains(item.kind())) throw error("ruleFacts.loops.kind inválido");
+      requireBoolean(item.iteratesCollection(), "iteratesCollection");
+      validateSingleEvidence(item.evidence());
+    }
+    for (FactsArtifact.CallSiteRule item : ruleFacts.callSites()) {
+      if (item == null) throw error("ruleFacts.callSites com item nulo");
+      referenceNode(item.callerKey(), nodeKeys, "ruleFacts.callSites.callerKey");
+      referenceNode(item.targetKey(), nodeKeys, "ruleFacts.callSites.targetKey");
+      if (!CALL_EDGE_KINDS.contains(item.edgeKind())) throw error("callSites.edgeKind inválido");
+      if (!DERIVATIONS.contains(item.derivation())) throw error("callSites.derivation inválida");
+      if ("inferred".equals(item.derivation())) {
+        if (item.confidence() == null
+            || item.heuristicId() == null
+            || item.heuristicId().isBlank()
+            || item.heuristicVersion() == null
+            || item.heuristicVersion().isBlank()) {
+          throw error("callSites inferred exige confidence/heurística");
+        }
+      }
+      if (item.confidence() != null && !CONFIDENCES.contains(item.confidence())) {
+        throw error("callSites.confidence inválida");
+      }
+      if (item.heuristicId() != null) requireLimitedText(item.heuristicId(), "heuristicId", 128);
+      if (item.heuristicVersion() != null) {
+        requireLimitedText(item.heuristicVersion(), "heuristicVersion", 64);
+      }
+      if (item.order() == null || item.order() < 0) throw error("callSites.order inválido");
+      requireBoolean(item.standalone(), "standalone");
+      requireLimitedText(item.blockId(), "blockId", 128);
+      if (item.statementIndex() == null || item.statementIndex() < 0) {
+        throw error("callSites.statementIndex inválido");
+      }
+      validateStringSet(item.assignedSymbols(), "assignedSymbols", 200);
+      validateStringSet(item.usedSymbols(), "usedSymbols", 200);
+      validateLoopIds(item.loopIds(), loopIds);
+      validateSingleEvidence(item.evidence());
+    }
+    Set<String> associationKeys = new HashSet<>();
+    for (FactsArtifact.AssociationRule item : ruleFacts.associations()) {
+      if (item == null) throw error("ruleFacts.associations com item nulo");
+      referenceNode(item.ownerTypeKey(), nodeKeys, "ruleFacts.associations.ownerTypeKey");
+      requireText(item.ownerType(), "ownerType");
+      if (item.ownerType().length() > 300) throw error("ownerType > 300");
+      requireLimitedText(item.fieldName(), "fieldName", 200);
+      if (!associationKeys.add(item.ownerTypeKey() + "|" + item.fieldName())) {
+        throw error("ruleFacts.associations duplicada");
+      }
+      requireText(item.targetType(), "targetType");
+      if (item.targetType().length() > 240) throw error("targetType > 240");
+      if (!ASSOCIATION_RELATIONS.contains(item.relation())) throw error("associations.relation inválida");
+      if (!FETCH_TYPES.contains(item.fetch())) throw error("associations.fetch inválido");
+      requireBoolean(item.fetchExplicit(), "fetchExplicit");
+      validateSingleEvidence(item.evidence());
+    }
+    Set<String> accessKeys = new HashSet<>();
+    for (FactsArtifact.AssociationAccessRule item : ruleFacts.associationAccesses()) {
+      if (item == null) throw error("ruleFacts.associationAccesses com item nulo");
+      referenceNode(item.functionKey(), nodeKeys, "ruleFacts.associationAccesses.functionKey");
+      referenceNode(item.ownerTypeKey(), nodeKeys, "associationAccesses.ownerTypeKey");
+      requireLimitedText(item.associationName(), "associationName", 200);
+      if (!FETCH_TYPES.contains(item.fetch())) throw error("associationAccesses.fetch inválido");
+      validateLoopIds(item.loopIds(), loopIds);
+      validateSingleEvidence(item.evidence());
+      String key =
+          item.functionKey()
+              + "|"
+              + item.ownerTypeKey()
+              + "|"
+              + item.associationName()
+              + "|"
+              + item.evidence().path()
+              + ":"
+              + item.evidence().startLine()
+              + ":"
+              + item.evidence().startCol();
+      if (!accessKeys.add(key)) throw error("ruleFacts.associationAccesses duplicada");
+    }
+    Set<String> repositoryQueryKeys = new HashSet<>();
+    for (FactsArtifact.RepositoryQueryRule item : ruleFacts.repositoryQueries()) {
+      if (item == null) throw error("ruleFacts.repositoryQueries com item nulo");
+      referenceNode(item.functionKey(), nodeKeys, "repositoryQueries.functionKey");
+      if (!repositoryQueryKeys.add(item.functionKey())) {
+        throw error("ruleFacts.repositoryQueries duplicada");
+      }
+      validateStringSet(item.paginationKinds(), "paginationKinds", 32);
+      for (String kind : item.paginationKinds()) {
+        if (!PAGINATION_KINDS.contains(kind)) throw error("paginationKinds inválido");
+      }
+      requireBoolean(item.joinFetch(), "joinFetch");
+      requireBoolean(item.entityGraph(), "entityGraph");
+      validateSingleEvidence(item.evidence());
+    }
+    Set<String> configKeys = new HashSet<>();
+    for (FactsArtifact.ConfigRule item : ruleFacts.config()) {
+      if (item == null) throw error("ruleFacts.config com item nulo");
+      if (!"spring.jpa.open-in-view".equals(item.key())) throw error("ruleFacts.config chave inválida");
+      if (!configKeys.add(item.key())) throw error("ruleFacts.config duplicada");
+      if (!"true".equals(item.value()) && !"false".equals(item.value())) {
+        throw error("ruleFacts.config valor inválido");
+      }
+      validateSingleEvidence(item.evidence());
+      if (!"config".equals(item.evidence().sourceType())) {
+        throw error("ruleFacts.config evidência deve ser config");
+      }
+    }
+  }
+
+  private static void validateSingleEvidence(FactsArtifact.Evidence evidence) {
+    if (evidence == null) throw error("evidência de ruleFacts ausente");
+    validateEvidence(List.of(evidence));
+  }
+
+  private static void referenceNode(String key, Set<String> nodeKeys, String field) {
+    requireKey(key);
+    if (!nodeKeys.contains(key)) throw error(field + " referencia nó inexistente");
+  }
+
+  private static void requireBoolean(Boolean value, String field) {
+    if (value == null) throw error(field + " ausente");
+  }
+
+  private static void requireLimitedText(String value, String field, int max) {
+    requireText(value, field);
+    if (value.length() > max) throw error(field + " acima do limite");
+  }
+
+  private static void validateStringSet(List<String> values, String field, int itemMax) {
+    if (values == null) throw error(field + " ausente");
+    Set<String> seen = new HashSet<>();
+    for (String value : values) {
+      requireLimitedText(value, field, itemMax);
+      if (!seen.add(value)) throw error(field + " duplicado");
+    }
+  }
+
+  private static void validateLoopIds(List<String> values, Set<String> loopIds) {
+    validateStringSet(values, "loopIds", 128);
+    for (String id : values) {
+      if (!loopIds.contains(id)) throw error("loopIds referencia loop inexistente");
+    }
   }
 
   private static void validateDiagnostic(FactsArtifact.Diagnostic diagnostic) {

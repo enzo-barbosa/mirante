@@ -27,9 +27,13 @@ public final class FactsExtractor {
     String moduleKey = module.map(NodeFact::key).orElse(null);
     List<MigrationTableReader.TableRef> tables =
         MigrationTableReader.read(normalized, moduleKey, collector);
-    Map<String, ConfigAllowlistReader.ConfigValue> config =
-        ConfigAllowlistReader.read(normalized, collector);
-    StructuralAnalyzer.analyze(normalized, moduleKey, tables, collector, config, tracker);
+    ConfigAllowlistReader.ConfigSnapshot configSnapshot =
+        ConfigAllowlistReader.readSnapshot(normalized, collector);
+    for (com.mirante.worker.java.facts.RuleFacts.ConfigFact fact : configSnapshot.ruleConfig()) {
+      collector.addRuleConfig(fact);
+    }
+    StructuralAnalyzer.analyze(
+        normalized, moduleKey, tables, collector, configSnapshot.baseUrls(), tracker);
     return new FactsArtifact(
         FactCollector.FACTS_VERSION,
         FactCollector.WORKER_ID,
@@ -39,6 +43,7 @@ public final class FactsExtractor {
         collector.edges(),
         List.of(),
         collector.diagnostics(),
-        new CoverageFact(tracker.metrics()));
+        new CoverageFact(tracker.metrics()),
+        collector.ruleFacts());
   }
 }

@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: glossario
-atualizado: 2026-12-20
+atualizado: 2026-12-21
 revisar_quando: um termo canônico novo nascer ou um termo mudar de nome/definição
 ---
 
@@ -41,6 +41,7 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Achado | `Finding` | Observação produzida por regra determinística versionada, com categoria, confiança, âncoras, evidência e verificação | "alerta", "insight", "problema"; "recomendação" é campo |
 | Recomendação | `recommendation` (campo do achado) | Ação, benefício esperado e riscos sugeridos por uma regra | usar como sinônimo de achado |
 | Explicação | `Explanation` | Texto gerado por IA, ancorado em evidências de uma análise; não é fato nem achado | "resposta" como contrato, "análise" |
+| Fatos para regras | `ruleFacts` | Bloco aditivo opcional de `facts v0` emitido pelo worker Java (laços, call sites, associações JPA, acessos, queries de repositório e config allowlist) para as regras determinísticas; são fatos de entrada, não achados | "fatos de performance", "achados no worker" |
 | Evidência | `Evidence` | Referência verificável a um local do snapshot (arquivo + span) e ao produtor que a gerou | "prova", "fonte" |
 | Trecho | `Snippet` | Texto extraído do snapshot delimitado por um span de evidência | "código" genérico |
 | Citação | `Citation` | Referência que a IA faz a uma evidência existente na resposta | usar para Evidência |

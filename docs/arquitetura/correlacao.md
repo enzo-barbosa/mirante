@@ -1,8 +1,8 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-20
-revisar_quando: mudar a transformação de fatos em modelo, validação multi-fatos, layers, evidência, dispatch de interface, vínculo HTTP, cobertura agregada ou algoritmo/orçamento de fluxos
+atualizado: 2026-12-21
+revisar_quando: mudar a transformação de fatos em modelo, validação multi-fatos, ruleFacts/evidências, layers, evidência, dispatch de interface, vínculo HTTP, cobertura agregada ou algoritmo/orçamento de fluxos
 ---
 
 # Arquitetura — Correlação e fluxos
@@ -13,7 +13,7 @@ Dono do contrato de **correlação `facts v0 → modelo v0`** (multi-fatos Java+
 
 A correlação roda no backend **fora do banco**, consome um ou mais artefatos `facts v0` (Java e, quando o snapshot tem frontend, TypeScript) e produz um `ModelArtifact` determinístico validado contra `model v0`. Não executa worker, não lê snapshot, não acessa rede e não decide persistência/API. `correlationVersion = "2"` e `flowBuilderVersion = "2"` ficam registrados em `analysis_run.versions`; `model v0` e `facts v0` não mudam. Achados (`findings`) ficam **vazios** até F6 (o schema já prevê a lista).
 
-- **Validação de fatos:** `FactsValidator` verifica versão `v0`, worker/versão, `language` ∈ `java`/`typescript`, kinds/derivações/confianças/evidence spans e paths relativos (sem `/` inicial, `\`, `.` ou `..`), unicidade de chaves de nó/relação, unicidade semântica `(from,to,kind,discriminator)`, referências de `parentKey`/`fromKey`/`toKey`, `inferred` com `confidence/heuristicId/heuristicVersion`, diagnósticos (`code` `^[A-Z][A-Z0-9_]+$`, severidade, mensagem) e `coverage.metrics` não negativas.
+- **Validação de fatos:** `FactsValidator` verifica versão `v0`, worker/versão, `language` ∈ `java`/`typescript`, kinds/derivações/confianças/evidence spans e paths relativos (sem `/` inicial, `\`, `.` ou `..`), unicidade de chaves de nó/relação, unicidade semântica `(from,to,kind,discriminator)`, referências de `parentKey`/`fromKey`/`toKey`, `inferred` com `confidence/heuristicId/heuristicVersion`, diagnósticos (`code` `^[A-Z][A-Z0-9_]+$`, severidade, mensagem), `coverage.metrics` não negativas e, quando presente, o bloco aditivo `ruleFacts` (listas presentes, referências de nó/função, enums/booleanos/limites, `loopIds` existentes, duplicidades, `inferred` com heurística, `config` só `spring.jpa.open-in-view` com evidência `config`).
   - **Java:** `httpCalls` deve ser vazio.
   - **TypeScript:** `httpCalls[]` é validado (`callerKey` precisa existir em `nodes`, `httpMethod` ∈ `GET/POST/PUT/DELETE/PATCH/REQUEST`, `url` não vazio, `urlKind` ∈ `literal/template/dynamic`, evidências válidas); fatos vazios com diagnósticos (`TSCONFIG_*`, por exemplo) são aceitos.
   - **Entre artefatos:** produtores (`workerId`) duplicados, chaves de nó/relação duplicadas ou relações semânticas duplicadas entre artefatos → `FACTS_INVALID`. Violação → `FactsValidationException` com código **`FACTS_INVALID`**; o run vira `failed` (ver persistência).
@@ -21,7 +21,7 @@ A correlação roda no backend **fora do banco**, consome um ou mais artefatos `
 
 ## 2. Evidência
 
-- Fatos têm evidência embutida por nó/relação/chamada HTTP; a correlação cria `Evidence` do modelo com produtor **adapter** (`producerId = workerId`, `producerVersion = workerVersion`) e `sourceType` preservado.
+- Fatos têm evidência embutida por nó/relação/chamada HTTP; a correlação cria `Evidence` do modelo com produtor **adapter** (`producerId = workerId`, `producerVersion = workerVersion`) e `sourceType` preservado. Evidências de `ruleFacts` (laços, call sites, associações, acessos, queries, config) também são registradas como adapter no mesmo registro determinístico, sem criar nó/relação, para que achados de F6b as referenciem.
 - **ID determinístico:** `ev-<sha256(producerType \n producerId \n producerVersion \n path \n startLine \n startCol \n endLine \n endCol \n sourceType)[0:24]>`; a mesma localização+produtor é deduplicada; `note` é preservada quando presente. Lista final ordenada por `id`.
 - Todo nó e relação referencia `evidenceIds` únicos, ordenados e não vazios, todos presentes em `evidence[]`. A relação `interface-dispatch` reutiliza evidências adapter do `implements`/`extends` e do método de implementação; relações `http_calls` vinculadas usam a união das evidências do call site (TS) e do nó endpoint (Java). Relações não vinculadas usam a evidência do call site; o nó `unresolved` acumula as evidências de todos os call sites que compartilham sua identidade. Não cria localização sintética; `producerType = correlator` fica reservado para evidência de correlação futura com local próprio.
 
@@ -95,7 +95,7 @@ Objeto de inteiros ordenado, sem percentuais; persiste em `coverage` e alimenta 
 
 ## 8. Testes críticos
 
-- `ModelCorrelationTest`: fatos e modelo validados contra `facts v0`/`model v0`, determinismo byte-a-byte e independência da ordem dos artefatos, layers backend/frontend, evidências/IDs/produtores dos dois workers, `interface-dispatch`, vínculo HTTP literal/template/ambíguo/não vinculado/dinâmico, cobertura agregada, fluxos backend/e2e (ramos, folhas, ciclos, orçamento), mapeamento de diagnósticos e goldens `fixtures/golden/backend-model.json` e `multi-model.json`.
-- `FactsValidatorTest`: casos negativos de versão, linguagem, `httpCalls` (Java e TS), cobertura, nós/evidências/paths, relações/refs/inferred, diagnósticos e duplicidades → `FACTS_INVALID`.
+- `ModelCorrelationTest`: fatos e modelo validados contra `facts v0`/`model v0`, determinismo byte-a-byte e independência da ordem dos artefatos, layers backend/frontend, evidências/IDs/produtores dos dois workers, registro de evidências de `ruleFacts`, `interface-dispatch`, vínculo HTTP literal/template/ambíguo/não vinculado/dinâmico, cobertura agregada, fluxos backend/e2e (ramos, folhas, ciclos, orçamento), mapeamento de diagnósticos e goldens `fixtures/golden/backend-model.json` e `multi-model.json`.
+- `FactsValidatorTest`: casos negativos de versão, linguagem, `httpCalls` (Java e TS), cobertura, nós/evidências/paths, relações/refs/inferred, `ruleFacts` (refs, enums, `inferred` sem heurística, `loopIds`, associações, paginação, config allowlist/evidência), diagnósticos e duplicidades → `FACTS_INVALID`.
 - `FlowBuilderTest`: ordem/branchIndex/primary, ciclos, corte por profundidade e passos, endpoint sem handler, ausência de endpoints, raiz/ramos/folha `unresolved` em `e2e`, diagnóstico `FLOW_TRUNCATED` v2 e referência inexistente.
 - `PersistenceIntegrationTest`: pipeline completo Java-only e multi-stack (dois artefatos, `adapters` Java+TS, versões 2/2), fluxos `e2e` e cobertura persistidos/consultáveis em SQL (detalhe em [persistencia.md](persistencia.md)).

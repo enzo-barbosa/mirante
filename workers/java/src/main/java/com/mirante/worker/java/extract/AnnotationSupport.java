@@ -62,6 +62,16 @@ public final class AnnotationSupport {
     return new LiteralStrings(List.copyOf(values), List.copyOf(hints), expressionCount);
   }
 
+  public static Optional<Boolean> booleanAttribute(AnnotationExpr annotation, String memberName) {
+    List<Expression> exprs = attributeExpressions(annotation, memberName);
+    if (exprs.size() != 1) return Optional.empty();
+    Expression expr = exprs.get(0);
+    if (expr instanceof com.github.javaparser.ast.expr.BooleanLiteralExpr literal) {
+      return Optional.of(literal.getValue());
+    }
+    return Optional.empty();
+  }
+
   public static List<Expression> attributeExpressions(AnnotationExpr annotation, String... memberNames) {
     List<String> names = List.of(memberNames);
     List<Expression> exprs = new ArrayList<>();

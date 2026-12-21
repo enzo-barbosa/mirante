@@ -38,5 +38,25 @@ class FactsSchemaFilesTest {
     assertThat(defs.path("EdgeKind").path("enum").toString())
         .contains("calls", "reads", "renders")
         .doesNotContain("http_calls");
+    assertThat(schema.path("properties").has("ruleFacts")).isTrue();
+    assertThat(schema.path("properties").path("ruleFacts").path("$ref").asString())
+        .isEqualTo("#/$defs/RuleFacts");
+    for (String section :
+        new String[] {
+          "RuleFacts",
+          "RuleFunctionFact",
+          "RuleLoopFact",
+          "RuleCallSiteFact",
+          "RuleAssociationFact",
+          "RuleAssociationAccessFact",
+          "RuleRepositoryQueryFact",
+          "RuleConfigFact"
+        }) {
+      assertThat(defs.has(section)).as("$defs.%s", section).isTrue();
+    }
+    assertThat(defs.path("RuleLoopFact").path("properties").path("kind").path("enum").toString())
+        .contains("for", "foreach", "while", "do", "stream", "foreach_call");
+    assertThat(defs.path("RuleConfigFact").path("properties").path("key").path("enum").toString())
+        .contains("spring.jpa.open-in-view");
   }
 }

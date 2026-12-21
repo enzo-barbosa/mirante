@@ -18,6 +18,13 @@ public final class FactCollector {
   private final Map<String, EdgeFact> edges = new TreeMap<>();
   private final TreeSet<String> diagnosticKeys = new TreeSet<>();
   private final List<DiagnosticFact> diagnostics = new ArrayList<>();
+  private final Map<String, RuleFacts.FunctionFact> ruleFunctions = new TreeMap<>();
+  private final Map<String, RuleFacts.LoopFact> ruleLoops = new TreeMap<>();
+  private final Map<String, RuleFacts.CallSiteFact> ruleCallSites = new TreeMap<>();
+  private final Map<String, RuleFacts.AssociationFact> ruleAssociations = new TreeMap<>();
+  private final Map<String, RuleFacts.AssociationAccessFact> ruleAssociationAccesses = new TreeMap<>();
+  private final Map<String, RuleFacts.RepositoryQueryFact> ruleRepositoryQueries = new TreeMap<>();
+  private final Map<String, RuleFacts.ConfigFact> ruleConfig = new TreeMap<>();
 
   public void addNode(NodeFact node) {
     nodes.merge(node.key(), normalizeNode(node), FactCollector::mergeNodes);
@@ -91,6 +98,102 @@ public final class FactCollector {
             .thenComparing(d -> d.startLine() == null ? 0 : d.startLine())
             .thenComparing(DiagnosticFact::message));
     return List.copyOf(sorted);
+  }
+
+  public void addRuleFunction(RuleFacts.FunctionFact fact) {
+    if (fact == null) return;
+    ruleFunctions.put(fact.functionKey(), fact);
+  }
+
+  public void addRuleLoop(RuleFacts.LoopFact fact) {
+    if (fact == null || fact.id() == null) return;
+    ruleLoops.put(fact.id(), fact);
+  }
+
+  public void addRuleCallSite(RuleFacts.CallSiteFact fact) {
+    if (fact == null || fact.callerKey() == null || fact.targetKey() == null) return;
+    String key =
+        fact.callerKey()
+            + "|"
+            + fact.order()
+            + "|"
+            + fact.targetKey()
+            + "|"
+            + fact.edgeKind()
+            + "|"
+            + ruleEvidenceKey(fact.evidence());
+    ruleCallSites.put(key, fact);
+  }
+
+  public void addRuleAssociation(RuleFacts.AssociationFact fact) {
+    if (fact == null || fact.ownerTypeKey() == null || fact.fieldName() == null) return;
+    ruleAssociations.put(fact.ownerTypeKey() + "|" + fact.fieldName(), fact);
+  }
+
+  public void addRuleAssociationAccess(RuleFacts.AssociationAccessFact fact) {
+    if (fact == null || fact.functionKey() == null || fact.ownerTypeKey() == null) return;
+    String key =
+        fact.functionKey()
+            + "|"
+            + fact.ownerTypeKey()
+            + "|"
+            + fact.associationName()
+            + "|"
+            + String.join(",", fact.loopIds())
+            + "|"
+            + ruleEvidenceKey(fact.evidence());
+    ruleAssociationAccesses.put(key, fact);
+  }
+
+  public void addRuleRepositoryQuery(RuleFacts.RepositoryQueryFact fact) {
+    if (fact == null || fact.functionKey() == null) return;
+    ruleRepositoryQueries.put(fact.functionKey(), fact);
+  }
+
+  public void addRuleConfig(RuleFacts.ConfigFact fact) {
+    if (fact == null || fact.key() == null) return;
+    ruleConfig.put(fact.key(), fact);
+  }
+
+  public RuleFacts ruleFacts() {
+    List<RuleFacts.CallSiteFact> callSites = new ArrayList<>(ruleCallSites.values());
+    callSites.sort(
+        Comparator.comparing(RuleFacts.CallSiteFact::callerKey)
+            .thenComparingInt(RuleFacts.CallSiteFact::order)
+            .thenComparing(RuleFacts.CallSiteFact::targetKey)
+            .thenComparing(RuleFacts.CallSiteFact::edgeKind)
+            .thenComparing(c -> ruleEvidenceKey(c.evidence())));
+    List<RuleFacts.AssociationAccessFact> accesses =
+        new ArrayList<>(ruleAssociationAccesses.values());
+    accesses.sort(
+        Comparator.comparing(RuleFacts.AssociationAccessFact::functionKey)
+            .thenComparing(RuleFacts.AssociationAccessFact::ownerTypeKey)
+            .thenComparing(RuleFacts.AssociationAccessFact::associationName)
+            .thenComparing(a -> ruleEvidenceKey(a.evidence()))
+            .thenComparing(a -> String.join(",", a.loopIds())));
+    return new RuleFacts(
+        List.copyOf(ruleFunctions.values()),
+        List.copyOf(ruleLoops.values()),
+        List.copyOf(callSites),
+        List.copyOf(ruleAssociations.values()),
+        List.copyOf(accesses),
+        List.copyOf(ruleRepositoryQueries.values()),
+        List.copyOf(ruleConfig.values()));
+  }
+
+  private static String ruleEvidenceKey(Evidence e) {
+    if (e == null) return "";
+    return e.path()
+        + ":"
+        + e.startLine()
+        + ":"
+        + e.startCol()
+        + "-"
+        + e.endLine()
+        + ":"
+        + e.endCol()
+        + ":"
+        + e.sourceType();
   }
 
   private static NodeFact mergeNodes(NodeFact first, NodeFact second) {

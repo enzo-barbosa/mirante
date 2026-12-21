@@ -24,7 +24,8 @@
     "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeFact" } },
     "httpCalls": { "type": "array", "items": { "$ref": "#/$defs/HttpCallFact" } },
     "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/Diagnostic" } },
-    "coverage": { "$ref": "#/$defs/Coverage" }
+    "coverage": { "$ref": "#/$defs/Coverage" },
+    "ruleFacts": { "$ref": "#/$defs/RuleFacts" }
   },
   "$defs": {
     "NodeKind": {
@@ -63,6 +64,11 @@
     },
     "UrlKind": {
       "enum": ["literal", "template", "dynamic"]
+    },
+    "Key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
     },
     "Evidence": {
       "type": "object",
@@ -165,6 +171,203 @@
           "type": "object",
           "additionalProperties": { "type": "integer", "minimum": 0 }
         }
+      }
+    },
+    "RuleFacts": {
+      "description": "Sinais estruturais source-only para as regras de desempenho (ADR-0015); opcional e aditivo em facts v0.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "functions",
+        "loops",
+        "callSites",
+        "associations",
+        "associationAccesses",
+        "repositoryQueries",
+        "config"
+      ],
+      "properties": {
+        "functions": { "type": "array", "items": { "$ref": "#/$defs/RuleFunctionFact" } },
+        "loops": { "type": "array", "items": { "$ref": "#/$defs/RuleLoopFact" } },
+        "callSites": { "type": "array", "items": { "$ref": "#/$defs/RuleCallSiteFact" } },
+        "associations": { "type": "array", "items": { "$ref": "#/$defs/RuleAssociationFact" } },
+        "associationAccesses": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RuleAssociationAccessFact" }
+        },
+        "repositoryQueries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RuleRepositoryQueryFact" }
+        },
+        "config": { "type": "array", "items": { "$ref": "#/$defs/RuleConfigFact" } }
+      }
+    },
+    "RuleFunctionFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "functionKey",
+        "returnType",
+        "returnsCollection",
+        "transactional",
+        "readOnly",
+        "async"
+      ],
+      "properties": {
+        "functionKey": { "$ref": "#/$defs/Key" },
+        "returnType": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "returnsCollection": { "type": "boolean" },
+        "transactional": { "type": "boolean" },
+        "readOnly": { "type": "boolean" },
+        "async": { "type": "boolean" }
+      }
+    },
+    "RuleLoopFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "functionKey", "kind", "iteratesCollection", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "functionKey": { "$ref": "#/$defs/Key" },
+        "kind": {
+          "enum": ["for", "foreach", "while", "do", "stream", "foreach_call"]
+        },
+        "iteratesCollection": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "RuleCallSiteFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "callerKey",
+        "targetKey",
+        "edgeKind",
+        "derivation",
+        "order",
+        "standalone",
+        "blockId",
+        "statementIndex",
+        "assignedSymbols",
+        "usedSymbols",
+        "loopIds",
+        "evidence"
+      ],
+      "properties": {
+        "callerKey": { "$ref": "#/$defs/Key" },
+        "targetKey": { "$ref": "#/$defs/Key" },
+        "edgeKind": { "enum": ["calls", "calls_external"] },
+        "derivation": { "enum": ["resolved", "inferred", "direct"] },
+        "confidence": { "enum": ["high", "medium", "low"] },
+        "heuristicId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "heuristicVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "order": { "type": "integer", "minimum": 0 },
+        "standalone": { "type": "boolean" },
+        "blockId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "statementIndex": { "type": "integer", "minimum": 0 },
+        "assignedSymbols": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "usedSymbols": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "loopIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "derivation": { "const": "inferred" } },
+            "required": ["derivation"]
+          },
+          "then": {
+            "required": ["confidence", "heuristicId", "heuristicVersion"]
+          }
+        }
+      ]
+    },
+    "RuleAssociationFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ownerTypeKey",
+        "ownerType",
+        "fieldName",
+        "targetType",
+        "relation",
+        "fetch",
+        "fetchExplicit",
+        "evidence"
+      ],
+      "properties": {
+        "ownerTypeKey": { "$ref": "#/$defs/Key" },
+        "ownerType": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "fieldName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "relation": { "enum": ["OneToMany", "ManyToMany", "ManyToOne", "OneToOne"] },
+        "fetch": { "enum": ["LAZY", "EAGER"] },
+        "fetchExplicit": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "RuleAssociationAccessFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "functionKey",
+        "ownerTypeKey",
+        "associationName",
+        "fetch",
+        "loopIds",
+        "evidence"
+      ],
+      "properties": {
+        "functionKey": { "$ref": "#/$defs/Key" },
+        "ownerTypeKey": { "$ref": "#/$defs/Key" },
+        "associationName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fetch": { "enum": ["LAZY", "EAGER"] },
+        "loopIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "RuleRepositoryQueryFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["functionKey", "paginationKinds", "joinFetch", "entityGraph", "evidence"],
+      "properties": {
+        "functionKey": { "$ref": "#/$defs/Key" },
+        "paginationKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["pageable", "sort", "page", "slice", "limit", "first", "top"]
+          }
+        },
+        "joinFetch": { "type": "boolean" },
+        "entityGraph": { "type": "boolean" },
+        "evidence": { "$ref": "#/$defs/Evidence" }
+      }
+    },
+    "RuleConfigFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "evidence"],
+      "properties": {
+        "key": { "enum": ["spring.jpa.open-in-view"] },
+        "value": { "enum": ["true", "false"] },
+        "evidence": { "$ref": "#/$defs/Evidence" }
       }
     }
   }

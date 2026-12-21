@@ -1,0 +1,11 @@
+spring:
+  jpa:
+    open-in-view: true
+  datasource:
+    url: jdbc:postgresql://db.internal:5432/rules?password=secret-db
+    password: db-secret-password
+payments:
+  base-url: https://payments.example.com/api
+  api-key: super-secret-token
+ignored:
+  feature: secret-feature

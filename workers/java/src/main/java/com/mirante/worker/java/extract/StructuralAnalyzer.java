@@ -220,6 +220,7 @@ public final class StructuralAnalyzer {
     for (TypeIndex.TypeInfo type : index.all()) {
       analyzeType(type, index, tableKeys, collector, model);
     }
+    RuleFactSupport.emitAssociationsAndAccesses(index, model, collector);
     CallResolutionAnalyzer.run(model, config, collector, tracker);
   }
 
@@ -281,7 +282,8 @@ public final class StructuralAnalyzer {
       FactCollector collector,
       ProjectModel model) {
     TypeDeclaration<?> declaration = type.declaration();
-    List<String> annotations = annotationNames(declaration.getAnnotations());
+    List<AnnotationExpr> typeAnnotationExprs = declaration.getAnnotations();
+    List<String> annotations = annotationNames(typeAnnotationExprs);
     Set<String> annotationSet = new HashSet<>(annotations);
     Set<String> methodAnnotations = new HashSet<>();
     for (BodyDeclaration<?> member : declaration.getMembers()) {
@@ -318,6 +320,7 @@ public final class StructuralAnalyzer {
     for (BodyDeclaration<?> member : declaration.getMembers()) {
       if (member instanceof MethodDeclaration method) {
         List<String> annotationsOfMember = annotationNames(method.getAnnotations());
+        boolean async = isAsync(annotationsOfMember, Optional.of(method.getType()));
         ProjectModel.FunctionEntry function =
             emitFunction(
                 type,
@@ -327,70 +330,88 @@ public final class StructuralAnalyzer {
                 visibility(method.isPrivate(), method.isProtected(), method.isPublic(), interfaceType),
                 method.isStatic(),
                 false,
-                isAsync(annotationsOfMember, Optional.of(method.getType())),
+                async,
                 annotationsOfMember,
                 SourceEvidence.at(type.relativePath(), method),
                 method,
                 model,
                 collector);
         methodKeys.put(method, function.key());
+        RuleFactSupport.emitFunctionFact(
+            collector,
+            function,
+            method.getType(),
+            RuleFactSupport.transactionalState(method.getAnnotations(), typeAnnotationExprs),
+            async);
+        RuleFactSupport.emitAllLoops(method, function, type.relativePath(), collector);
       } else if (member instanceof ConstructorDeclaration constructor) {
         List<String> annotationsOfMember = annotationNames(constructor.getAnnotations());
-        emitFunction(
-            type,
-            typeKey,
-            constructor.getNameAsString(),
-            constructor.getParameters(),
-            visibility(
-                constructor.isPrivate(),
-                constructor.isProtected(),
-                constructor.isPublic(),
-                false),
-            false,
-            true,
-            isAsync(annotationsOfMember, Optional.empty()),
-            annotationsOfMember,
-            SourceEvidence.at(type.relativePath(), constructor),
-            constructor,
-            model,
-            collector);
+        ProjectModel.FunctionEntry function =
+            emitFunction(
+                type,
+                typeKey,
+                constructor.getNameAsString(),
+                constructor.getParameters(),
+                visibility(
+                    constructor.isPrivate(),
+                    constructor.isProtected(),
+                    constructor.isPublic(),
+                    false),
+                false,
+                true,
+                isAsync(annotationsOfMember, Optional.empty()),
+                annotationsOfMember,
+                SourceEvidence.at(type.relativePath(), constructor),
+                constructor,
+                model,
+                collector);
+        RuleFactSupport.emitAllLoops(constructor, function, type.relativePath(), collector);
       } else if (member instanceof CompactConstructorDeclaration compact
           && declaration instanceof RecordDeclaration record) {
         List<String> annotationsOfMember = annotationNames(compact.getAnnotations());
-        emitFunction(
-            type,
-            typeKey,
-            type.simpleName(),
-            record.getParameters(),
-            visibility(
-                declaration.isPrivate(),
-                declaration.isProtected(),
-                declaration.isPublic(),
-                false),
-            false,
-            true,
-            false,
-            annotationsOfMember,
-            SourceEvidence.at(type.relativePath(), compact),
-            compact,
-            model,
-            collector);
+        ProjectModel.FunctionEntry function =
+            emitFunction(
+                type,
+                typeKey,
+                type.simpleName(),
+                record.getParameters(),
+                visibility(
+                    declaration.isPrivate(),
+                    declaration.isProtected(),
+                    declaration.isPublic(),
+                    false),
+                false,
+                true,
+                false,
+                annotationsOfMember,
+                SourceEvidence.at(type.relativePath(), compact),
+                compact,
+                model,
+                collector);
+        RuleFactSupport.emitAllLoops(compact, function, type.relativePath(), collector);
       } else if (member instanceof AnnotationMemberDeclaration annotationMember) {
         List<String> annotationsOfMember = annotationNames(annotationMember.getAnnotations());
-        emitFunction(
-            type,
-            typeKey,
-            annotationMember.getNameAsString(),
-            List.of(),
-            "public",
-            false,
-            false,
-            false,
-            annotationsOfMember,
-            SourceEvidence.at(type.relativePath(), annotationMember),
-            annotationMember,
-            model,
-            collector);
+        ProjectModel.FunctionEntry function =
+            emitFunction(
+                type,
+                typeKey,
+                annotationMember.getNameAsString(),
+                List.of(),
+                "public",
+                false,
+                false,
+                false,
+                annotationsOfMember,
+                SourceEvidence.at(type.relativePath(), annotationMember),
+                annotationMember,
+                model,
+                collector);
+        RuleFactSupport.emitFunctionFact(
+            collector,
+            function,
+            annotationMember.getType(),
+            new RuleFactSupport.TransactionalState(false, false),
+            false);
       }
     }
 

@@ -434,6 +434,100 @@ class ModelCorrelationTest {
     assertThat(hookFlow.truncated()).isFalse();
   }
 
+
+  @Test
+  void registersRuleFactsEvidenceInModelEvidenceRegistry() throws Exception {
+    FactsArtifact facts = loadFixture();
+    String functionKey = "function:java:com.example.shop.service.OrderServiceImpl#place(Order)";
+    String typeKey = "type:java:com.example.shop.domain.Order";
+    FactsArtifact.Evidence code =
+        new FactsArtifact.Evidence(
+            "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            77,
+            5,
+            77,
+            30,
+            "code",
+            null);
+    FactsArtifact.Evidence config =
+        new FactsArtifact.Evidence(
+            "src/main/resources/application.yml", 4, 1, 4, 22, "config", null);
+    FactsArtifact.RuleFacts ruleFacts =
+        new FactsArtifact.RuleFacts(
+            List.of(new FactsArtifact.FunctionRule(functionKey, "Order", false, true, false, false)),
+            List.of(new FactsArtifact.LoopRule("loop:abcdef0123456789", functionKey, "for", true, code)),
+            List.of(
+                new FactsArtifact.CallSiteRule(
+                    functionKey,
+                    functionKey,
+                    "calls",
+                    "resolved",
+                    null,
+                    null,
+                    null,
+                    0,
+                    true,
+                    "block:abcdef0123456789",
+                    0,
+                    List.of(),
+                    List.of(),
+                    List.of("loop:abcdef0123456789"),
+                    code)),
+            List.of(
+                new FactsArtifact.AssociationRule(
+                    typeKey,
+                    "com.example.shop.domain.Order",
+                    "items",
+                    "OrderItem",
+                    "OneToMany",
+                    "LAZY",
+                    false,
+                    code)),
+            List.of(
+                new FactsArtifact.AssociationAccessRule(
+                    functionKey,
+                    typeKey,
+                    "items",
+                    "LAZY",
+                    List.of("loop:abcdef0123456789"),
+                    code)),
+            List.of(
+                new FactsArtifact.RepositoryQueryRule(
+                    functionKey, List.of("pageable"), true, false, code)),
+            List.of(new FactsArtifact.ConfigRule("spring.jpa.open-in-view", "true", config)));
+    FactsArtifact withRules =
+        new FactsArtifact(
+            facts.factsVersion(),
+            facts.workerId(),
+            facts.workerVersion(),
+            facts.language(),
+            facts.nodes(),
+            facts.edges(),
+            facts.httpCalls(),
+            facts.diagnostics(),
+            facts.coverage(),
+            ruleFacts);
+    ModelArtifact model = service.correlate(withRules);
+    assertThat(model.evidence())
+        .anySatisfy(
+            evidence -> {
+              assertThat(evidence.path())
+                  .isEqualTo("src/main/resources/application.yml");
+              assertThat(evidence.startLine()).isEqualTo(4);
+              assertThat(evidence.sourceType()).isEqualTo("config");
+              assertThat(evidence.producerType()).isEqualTo("adapter");
+              assertThat(evidence.producerId()).isEqualTo("java-analyzer");
+            });
+    assertThat(model.evidence())
+        .anySatisfy(
+            evidence -> {
+              assertThat(evidence.path())
+                  .isEqualTo("src/main/java/com/example/shop/service/OrderServiceImpl.java");
+              assertThat(evidence.startLine()).isEqualTo(77);
+              assertThat(evidence.sourceType()).isEqualTo("code");
+            });
+  }
+
   @Test
   void goldenModelMatchesVersionedFixture() throws Exception {
     ModelArtifact model = correlateFixture();
