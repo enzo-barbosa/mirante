@@ -46,6 +46,8 @@ app:
       max-redirects: 3
   worker:
     enabled: true
+    node-executable: ${APP_WORKER_NODE_EXECUTABLE:node}
+    ts-max-old-space-size: 768
     timeout: 5m
     max-heap: 768m
     poll-interval-ms: 1000

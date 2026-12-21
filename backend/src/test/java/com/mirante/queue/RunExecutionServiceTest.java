@@ -27,6 +27,7 @@ import com.mirante.persistence.StorageException;
 import com.mirante.persistence.entity.Snapshot;
 import com.mirante.persistence.repository.SnapshotRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,11 +44,19 @@ class RunExecutionServiceTest {
   private final SnapshotIngestionService zipIngestion = mock(SnapshotIngestionService.class);
   private final GitHubIngestionService githubIngestion = mock(GitHubIngestionService.class);
   private final WorkerProcessRunner worker = mock(WorkerProcessRunner.class);
+  private final TsWorkerProcessRunner tsWorker = mock(TsWorkerProcessRunner.class);
   private final AnalysisPipelineService pipeline = mock(AnalysisPipelineService.class);
   private final ModelPublicationService publication = mock(ModelPublicationService.class);
   private final RunExecutionService service =
       new RunExecutionService(
-          state, snapshots, zipIngestion, githubIngestion, worker, pipeline, publication);
+          state,
+          snapshots,
+          zipIngestion,
+          githubIngestion,
+          worker,
+          tsWorker,
+          pipeline,
+          publication);
 
   private final UUID runId = UUID.randomUUID();
   private final UUID snapshotId = UUID.randomUUID();
@@ -55,19 +64,21 @@ class RunExecutionServiceTest {
   private final AnalysisPipelineService.PreparedRun prepared =
       new AnalysisPipelineService.PreparedRun(
           mock(ModelArtifact.class),
-          new ArtifactStorage.StoredArtifact(
-              "facts",
-              "java-analyzer",
-              "0.1.0",
-              "v0",
-              "runs/" + runId + "/facts/java-analyzer-0.1.0.json",
-              "a".repeat(64),
-              2),
+          List.of(
+              new ArtifactStorage.StoredArtifact(
+                  "facts",
+                  "java-analyzer",
+                  "0.1.0",
+                  "v0",
+                  "runs/" + runId + "/facts/java-analyzer-0.1.0.json",
+                  "a".repeat(64),
+                  2)),
           Map.of("modelVersion", "v0"));
 
   @BeforeEach
   void setUp() {
     when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
+    when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any())).thenReturn(Optional.empty());
     when(pipeline.prepare(runId, "{}")).thenReturn(prepared);
   }
 
@@ -91,7 +102,16 @@ class RunExecutionServiceTest {
   }
 
   private void resetMocks() {
-    reset(state, snapshots, zipIngestion, githubIngestion, worker, pipeline, publication);
+    reset(
+        state,
+        snapshots,
+        zipIngestion,
+        githubIngestion,
+        worker,
+        tsWorker,
+        pipeline,
+        publication);
+    when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any())).thenReturn(Optional.empty());
   }
 
   @Test
@@ -144,6 +164,44 @@ class RunExecutionServiceTest {
   }
 
   @Test
+  void executesTsWorkerForFrontendAndPreparesBothFacts() {
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any()))
+        .thenReturn(Optional.of("{\"ts\":true}"));
+    when(pipeline.prepare(runId, "{}", "{\"ts\":true}")).thenReturn(prepared);
+    when(pipeline.publishPrepared(runId, prepared)).thenReturn(null);
+
+    service.execute(claim);
+
+    InOrder order = inOrder(worker, tsWorker, pipeline);
+    order.verify(worker).run(eq(runId), eq(snapshotId), any());
+    order.verify(tsWorker).runIfFrontend(eq(runId), eq(snapshotId), any());
+    order.verify(pipeline).prepare(runId, "{}", "{\"ts\":true}");
+    order.verify(pipeline).publishPrepared(runId, prepared);
+    verify(pipeline, never()).prepare(runId, "{}");
+    verify(pipeline, never()).discardPrepared(any());
+  }
+
+  @Test
+  void tsWorkerFailureAndCancellationAreHandledWithoutPipeline() {
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any()))
+        .thenThrow(new WorkerException("WORKER_TIMEOUT", "Tempo excedido"));
+    service.execute(claim);
+    verify(publication).markFailed(runId, "WORKER_TIMEOUT", "Tempo excedido");
+    verifyNoInteractions(pipeline);
+
+    resetMocks();
+    stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
+    when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any()))
+        .thenThrow(new RunCancelledException("Análise cancelada"));
+    service.execute(claim);
+    verify(publication).markCancelled(runId);
+    verify(publication, never()).markFailed(any(), any(), any());
+    verifyNoInteractions(pipeline);
+  }
+
+  @Test
   void publicationErrorDoesNotDuplicateFailureMarking() {
     stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
     when(pipeline.publishPrepared(runId, prepared)).thenReturn("PUBLICATION_FAILED");
@@ -182,7 +240,7 @@ class RunExecutionServiceTest {
   @Test
   void cancellationAfterPrepareDiscardsPreparedArtifact() {
     stubPendingFlow(snapshot("zip", "pending"), snapshot("zip", "ready"));
-    when(state.shouldStop(runId)).thenReturn(false, false, false, true);
+    when(state.shouldStop(runId)).thenReturn(false, false, false, false, true);
 
     service.execute(claim);
 

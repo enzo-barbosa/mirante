@@ -18,11 +18,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
-/** Constrói fluxos backend em DAG determinístico a partir de endpoints e relações do modelo. */
+/** Constrói fluxos backend e e2e em DAG determinístico a partir dos pontos de entrada do modelo. */
 @Component
 public class FlowBuilder {
 
-  public static final String BUILDER_VERSION = "1";
+  public static final String BUILDER_VERSION = "2";
   public static final int MAX_DEPTH = 24;
   public static final int MAX_STEPS = 256;
   public static final String PRODUCER_ID = "flow-builder";
@@ -47,44 +47,24 @@ public class FlowBuilder {
     List<ModelFlow> flows = new ArrayList<>();
     List<ModelDiagnostic> diagnostics = new ArrayList<>();
     List<ModelNode> endpoints =
-        nodes.stream().filter(node -> "endpoint".equals(node.kind())).sorted(Comparator.comparing(ModelNode::key)).toList();
+        nodes.stream()
+            .filter(node -> "endpoint".equals(node.kind()))
+            .sorted(Comparator.comparing(ModelNode::key))
+            .toList();
     for (ModelNode endpoint : endpoints) {
-      FlowState state = new FlowState();
-      String flowKey = "flow:backend:" + sha256Hex(endpoint.key()).substring(0, 24);
-      addRootStep(state, endpoint.key());
-      Map<String, String> ancestors = new HashMap<>();
-      ancestors.put(endpoint.key(), state.steps.get(0).stepKey());
-      explore(endpoint.key(), "s0", 0, true, ancestors, outgoing, nodeByKey, state);
-      List<ModelFlowStep> steps = List.copyOf(state.steps);
-      ModelFlow flow =
-          new ModelFlow(
-              flowKey,
-              endpoint.key(),
-              "backend",
-              BUILDER_VERSION,
-              state.truncated,
-              steps);
-      flows.add(flow);
-      if (state.truncated) {
-        Map<String, Object> details = new TreeMap<>();
-        details.put("flowKey", flowKey);
-        details.put("entryNodeKey", endpoint.key());
-        details.put("maxDepth", MAX_DEPTH);
-        details.put("maxSteps", MAX_STEPS);
-        diagnostics.add(
-            new ModelDiagnostic(
-                "FLOW_TRUNCATED",
-                "warning",
-                "Fluxo backend truncado pelo orçamento de profundidade/passos",
-                PRODUCER_ID,
-                BUILDER_VERSION,
-                null,
-                null,
-                null,
-                null,
-                null,
-                details));
-      }
+      flows.add(buildFlow("backend", endpoint, "flow:backend:", outgoing, nodeByKey, diagnostics));
+    }
+    List<ModelNode> frontendEntries =
+        nodes.stream()
+            .filter(FlowBuilder::isFrontendEntry)
+            .filter(
+                node ->
+                    outgoing.getOrDefault(node.key(), List.of()).stream()
+                        .anyMatch(edge -> "http_calls".equals(edge.kind())))
+            .sorted(Comparator.comparing(ModelNode::key))
+            .toList();
+    for (ModelNode entry : frontendEntries) {
+      flows.add(buildFlow("e2e", entry, "flow:e2e:", outgoing, nodeByKey, diagnostics));
     }
     flows.sort(Comparator.comparing(ModelFlow::key));
     diagnostics.sort(
@@ -93,6 +73,55 @@ public class FlowBuilder {
             .thenComparing(d -> d.startLine() == null ? 0 : d.startLine())
             .thenComparing(ModelDiagnostic::message));
     return new FlowBuildResult(List.copyOf(flows), List.copyOf(diagnostics));
+  }
+
+  private ModelFlow buildFlow(
+      String scope,
+      ModelNode entry,
+      String keyPrefix,
+      Map<String, List<ModelEdge>> outgoing,
+      Map<String, ModelNode> nodeByKey,
+      List<ModelDiagnostic> diagnostics) {
+    FlowState state = new FlowState();
+    String flowKey = keyPrefix + sha256Hex(entry.key()).substring(0, 24);
+    addRootStep(state, entry.key());
+    Map<String, String> ancestors = new HashMap<>();
+    ancestors.put(entry.key(), state.steps.get(0).stepKey());
+    explore(entry.key(), "s0", 0, true, ancestors, outgoing, nodeByKey, state, scope);
+    ModelFlow flow =
+        new ModelFlow(
+            flowKey,
+            entry.key(),
+            scope,
+            BUILDER_VERSION,
+            state.truncated,
+            List.copyOf(state.steps));
+    if (state.truncated) {
+      Map<String, Object> details = new TreeMap<>();
+      details.put("flowKey", flowKey);
+      details.put("entryNodeKey", entry.key());
+      details.put("maxDepth", MAX_DEPTH);
+      details.put("maxSteps", MAX_STEPS);
+      diagnostics.add(
+          new ModelDiagnostic(
+              "FLOW_TRUNCATED",
+              "warning",
+              "Fluxo " + scope + " truncado pelo orçamento de profundidade/passos",
+              PRODUCER_ID,
+              BUILDER_VERSION,
+              null,
+              null,
+              null,
+              null,
+              null,
+              details));
+    }
+    return flow;
+  }
+
+  private static boolean isFrontendEntry(ModelNode node) {
+    return "typescript".equals(node.language())
+        && ("ui_component".equals(node.kind()) || "function".equals(node.kind()));
   }
 
   private static final class FlowState {
@@ -113,14 +142,15 @@ public class FlowBuilder {
       Map<String, String> ancestors,
       Map<String, List<ModelEdge>> outgoing,
       Map<String, ModelNode> nodeByKey,
-      FlowState state) {
+      FlowState state,
+      String scope) {
     ModelNode node = nodeByKey.get(nodeKey);
     if (node == null) return;
-    if (!allowsOutgoing(node.kind())) return;
+    if (!allowsOutgoing(node, scope)) return;
     List<ModelEdge> children = outgoing.getOrDefault(nodeKey, List.of());
     int childIndex = 0;
     for (ModelEdge edge : children) {
-      if (!allowedKindForNode(node.kind(), edge.kind())) continue;
+      if (!allowedKindForNode(node, edge.kind(), scope)) continue;
       if (!nodeByKey.containsKey(edge.toKey())) {
         throw new CorrelationException(
             "CORRELATION_INVALID_REFERENCE", "fluxo referencia nó inexistente");
@@ -159,18 +189,30 @@ public class FlowBuilder {
               primary,
               null));
       ancestors.put(edge.toKey(), stepKey);
-      explore(edge.toKey(), stepKey, depth, primary, ancestors, outgoing, nodeByKey, state);
+      explore(edge.toKey(), stepKey, depth, primary, ancestors, outgoing, nodeByKey, state, scope);
       ancestors.remove(edge.toKey());
     }
   }
 
-  private static boolean allowsOutgoing(String nodeKind) {
-    return "endpoint".equals(nodeKind) || "function".equals(nodeKind);
+  private static boolean allowsOutgoing(ModelNode node, String scope) {
+    String kind = node.kind();
+    if ("endpoint".equals(kind)) return true;
+    if ("ui_component".equals(kind)) return "e2e".equals(scope);
+    if ("function".equals(kind)) return true;
+    return false;
   }
 
-  private static boolean allowedKindForNode(String nodeKind, String edgeKind) {
+  private static boolean allowedKindForNode(
+      ModelNode node, String edgeKind, String scope) {
+    String nodeKind = node.kind();
     if ("endpoint".equals(nodeKind)) return "handled_by".equals(edgeKind);
+    if ("ui_component".equals(nodeKind)) {
+      return "e2e".equals(scope) && "http_calls".equals(edgeKind);
+    }
     if ("function".equals(nodeKind)) {
+      if ("typescript".equals(node.language())) {
+        return "e2e".equals(scope) && "http_calls".equals(edgeKind);
+      }
       return "calls".equals(edgeKind)
           || "reads".equals(edgeKind)
           || "writes".equals(edgeKind)
@@ -181,7 +223,7 @@ public class FlowBuilder {
 
   private static int kindPriority(String kind) {
     return switch (kind) {
-      case "handled_by" -> 0;
+      case "handled_by", "http_calls" -> 0;
       case "calls" -> 1;
       case "calls_external" -> 2;
       case "reads" -> 3;

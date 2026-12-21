@@ -16,6 +16,8 @@ import type { ArchitectureViewProps } from './types'
 const COVERAGE_HIGHLIGHTS: Array<[string, string]> = [
   ['model.nodes', 'Nós'],
   ['model.edges', 'Relações'],
+  ['model.edges.http_calls', 'Chamadas HTTP'],
+  ['model.edges.renders', 'Relações de renderização'],
   ['model.flows', 'Fluxos'],
   ['model.flow_steps', 'Passos de fluxo'],
   ['model.evidence', 'Evidências'],
@@ -25,6 +27,13 @@ const COVERAGE_HIGHLIGHTS: Array<[string, string]> = [
   ['worker.java.calls_inferred', 'Chamadas inferidas'],
   ['worker.java.calls_unresolved', 'Chamadas não resolvidas'],
   ['worker.java.external_calls', 'Chamadas externas'],
+  ['worker.typescript.ui_components', 'Componentes de UI'],
+  ['worker.typescript.hooks', 'Hooks'],
+  ['worker.typescript.renders', 'Renderizações (TS)'],
+  ['worker.typescript.http_calls', 'Chamadas HTTP (TS)'],
+  ['correlation.http_calls_linked', 'Chamadas HTTP vinculadas'],
+  ['correlation.http_calls_ambiguous', 'Chamadas HTTP ambíguas'],
+  ['correlation.http_calls_unlinked', 'Chamadas HTTP não vinculadas'],
   ['correlation.interface_dispatch_edges', 'Dispatch por interface'],
   ['model.findings', 'Achados'],
 ]

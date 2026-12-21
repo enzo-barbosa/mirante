@@ -452,7 +452,7 @@
             "key": "flow:backend:d9e57e6da2dbe94ec837faf4",
             "entryNodeKey": "endpoint:http:POST:/api/orders",
             "scope": "backend",
-            "builderVersion": "1",
+            "builderVersion": "2",
             "truncated": false,
             "steps": [
                 {
@@ -772,6 +772,10 @@
     "diagnostics": [],
     "coverage": {
         "metrics": {
+            "correlation.http_calls": 0,
+            "correlation.http_calls_ambiguous": 0,
+            "correlation.http_calls_linked": 0,
+            "correlation.http_calls_unlinked": 0,
             "correlation.interface_dispatch_edges": 1,
             "model.diagnostics": 0,
             "model.edges": 10,

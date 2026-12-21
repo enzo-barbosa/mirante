@@ -169,7 +169,7 @@ O worker TypeScript é um processo Node 24 standalone em `workers/ts/` (pacote p
 
 ### 7.2 Artefato de fatos TS
 
-`factsVersion = "v0"`, `workerId = "ts-analyzer"`, `workerVersion = "0.1.0"`, `language = "typescript"`, `nodes[]`, `edges[]`, `httpCalls[]`, `diagnostics[]` e `coverage.metrics` (objeto de inteiros, nunca percentuais). O worker **não** emite aresta `http_calls`: emite `HttpCallFact` e a correlação criará a relação na F5b. Não há nós `type`/`endpoint`/`table`/`external_service` no worker TS; o foco é UI/TS.
+`factsVersion = "v0"`, `workerId = "ts-analyzer"`, `workerVersion = "0.1.0"`, `language = "typescript"`, `nodes[]`, `edges[]`, `httpCalls[]`, `diagnostics[]` e `coverage.metrics` (objeto de inteiros, nunca percentuais). O worker **não** emite aresta `http_calls`: emite `HttpCallFact` e a correlação cria a relação `http_calls`, o nó `unresolved` e os diagnósticos de vínculo ([correlacao.md §5](correlacao.md#5-vínculo-http-http-call-binding-v1)). Não há nós `type`/`endpoint`/`table`/`external_service` no worker TS; o foco é UI/TS.
 
 | Métrica (`coverage.metrics`) | Definição |
 |---|---|
@@ -215,9 +215,9 @@ O worker TypeScript é um processo Node 24 standalone em `workers/ts/` (pacote p
 | `HTTP_CALL_OUTSIDE_FUNCTION` | chamada HTTP suportada fora de componente/função nomeada de topo; sem fato. |
 | `ROUTE_PATH_DYNAMIC` | `<Route>`/config de rota com componente do projeto e `path` não literal; sem `metadata.route`. |
 
-### 7.5 Fora da F5a
+### 7.5 Limites do worker TS e contrato consumidor
 
-Correlação multi-fatos (`facts` Java + TS no mesmo run), validação/criação de `http_calls`/vínculo `httpCalls → endpoint`, fluxos `e2e`, cobertura de vínculo e UI são F5b. O worker TS de F5a não emite grafo completo de `calls`/`depends_on`/`extends`/`implements` entre funções/tipos TS (só `renders` e `httpCalls`), não suporta `extends` de tsconfig/plugins/node_modules do snapshot nem workspaces fora do diretório `frontend/` (ou raiz) — limites explícitos e diagnosticados. `facts v0` não muda nesta fatia.
+O worker TS **não** faz correlação multi-fatos, vínculo `httpCalls → endpoint`, fluxos `e2e` nem projeções/UI: esses contratos pertencem a [correlacao.md](correlacao.md) e [visualizacao.md](visualizacao.md), e o orquestrador os executa no backend. O worker não emite grafo completo de `calls`/`depends_on`/`extends`/`implements` entre funções/tipos TS (só `renders` e `httpCalls`), não suporta `extends` de tsconfig/plugins/node_modules do snapshot nem workspaces fora do diretório `frontend/` (ou raiz) — limites explícitos e diagnosticados. `facts v0` não muda nesta fase.
 
 ### 7.6 Testes críticos e gate
 

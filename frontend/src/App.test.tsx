@@ -911,6 +911,244 @@ describe('App', () => {
     expect(params.get('module')).toBe(MODULE_KEY)
   })
 
+  it('visão geral destaca cobertura de frontend, vínculo HTTP e renderizações', async () => {
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}`,
+        respond: () =>
+          apiResponse(200, {
+            runId: RUN_ID,
+            status: 'succeeded',
+            stage: 'published',
+            progress: 100,
+            versions: { modelVersion: 'v0' },
+            summary: { nodes: 23, edges: 17, flows: 5 },
+            coverage: {
+              metrics: {
+                'model.nodes': 23,
+                'model.edges': 17,
+                'model.edges.http_calls': 6,
+                'model.edges.renders': 1,
+                'model.flows': 5,
+                'model.flow_steps': 20,
+                'model.evidence': 32,
+                'model.unresolved_nodes': 3,
+                'worker.typescript.ui_components': 2,
+                'worker.typescript.hooks': 1,
+                'worker.typescript.renders': 1,
+                'worker.typescript.http_calls': 5,
+                'correlation.http_calls_linked': 2,
+                'correlation.http_calls_ambiguous': 1,
+                'correlation.http_calls_unlinked': 2,
+                'model.findings': 0,
+              },
+            },
+          }),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/overview`,
+        respond: () =>
+          apiResponse(
+            200,
+            moduleMapBody({
+              modules: [],
+              totals: totals(),
+              byKind: {},
+              byLayer: {},
+              destinations: [],
+              destinationsTruncated: false,
+              aggregatedEdges: [],
+              aggregatedEdgesTruncated: false,
+            }),
+          ),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/architecture`)
+
+    expect(await screen.findByText('Cobertura da análise')).toBeInTheDocument()
+    const expectations: Array<[string, string]> = [
+      ['Chamadas HTTP', '6'],
+      ['Relações de renderização', '1'],
+      ['Componentes de UI', '2'],
+      ['Hooks', '1'],
+      ['Renderizações (TS)', '1'],
+      ['Chamadas HTTP (TS)', '5'],
+      ['Chamadas HTTP vinculadas', '2'],
+      ['Chamadas HTTP ambíguas', '1'],
+      ['Chamadas HTTP não vinculadas', '2'],
+    ]
+    for (const [label, value] of expectations) {
+      expect(screen.getByText(label).closest('div')).toHaveTextContent(value)
+    }
+    expect(screen.queryByText(/Outras métricas de cobertura/)).not.toBeInTheDocument()
+  })
+
+  it('fluxos exibe fluxo e2e ponta a ponta com ramo ambíguo e folha unresolved', async () => {
+    const flowKey = 'flow:e2e:0123456789abcdef01234567'
+    const entryKey = 'ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard'
+    const unresolvedKey = 'unresolved:http:symbol_not_found:0123456789abcdef'
+    const detailUrl = `/api/runs/${RUN_ID}/flows/detail?key=${encodeURIComponent(flowKey)}`
+    const entryNode = nodeSummary({
+      key: entryKey,
+      kind: 'ui_component',
+      name: 'OrderCard',
+      qualifiedName: 'frontend/src/components/OrderCard.tsx#OrderCard',
+      layer: 'frontend.ui',
+    })
+    const endpointKey = 'endpoint:http:GET:/api/orders/{id}'
+    const ambiguousEndpoint = nodeSummary({
+      key: endpointKey,
+      kind: 'endpoint',
+      name: 'GET /api/orders/{id}',
+      qualifiedName: '/api/orders/{id}',
+      layer: 'backend.endpoint',
+    })
+    const unresolvedNode = nodeSummary({
+      key: unresolvedKey,
+      kind: 'unresolved',
+      name: 'GET /api/missing',
+      qualifiedName: null,
+      layer: 'unresolved',
+    })
+    const steps = [
+      {
+        stepKey: 's0',
+        parentStepKey: null,
+        nodeKey: entryKey,
+        viaEdgeKey: null,
+        depth: 0,
+        branchIndex: 0,
+        isPrimary: true,
+        cycleTargetStepKey: null,
+        node: entryNode,
+        viaEdge: null,
+      },
+      {
+        stepKey: 's1',
+        parentStepKey: 's0',
+        nodeKey: endpointKey,
+        viaEdgeKey: 'edge:http_calls:1',
+        depth: 1,
+        branchIndex: 0,
+        isPrimary: true,
+        cycleTargetStepKey: null,
+        node: ambiguousEndpoint,
+        viaEdge: {
+          key: 'edge:http_calls:1',
+          kind: 'http_calls',
+          fromKey: entryKey,
+          toKey: endpointKey,
+          discriminator: 'GET /api/orders/{}',
+          derivation: 'inferred',
+          attributes: {
+            httpMethod: 'GET',
+            urlTemplate: '/api/orders/{}',
+            urlKind: 'template',
+            matchKind: 'ambiguous',
+          },
+        },
+      },
+      {
+        stepKey: 's2',
+        parentStepKey: 's0',
+        nodeKey: unresolvedKey,
+        viaEdgeKey: 'edge:http_calls:2',
+        depth: 1,
+        branchIndex: 1,
+        isPrimary: false,
+        cycleTargetStepKey: null,
+        node: unresolvedNode,
+        viaEdge: {
+          key: 'edge:http_calls:2',
+          kind: 'http_calls',
+          fromKey: entryKey,
+          toKey: unresolvedKey,
+          discriminator: 'GET /api/missing',
+          derivation: 'direct',
+          attributes: {
+            httpMethod: 'GET',
+            urlTemplate: '/api/missing',
+            urlKind: 'literal',
+            matchKind: 'unlinked',
+          },
+        },
+      },
+    ]
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/flows`,
+        respond: () =>
+          apiResponse(200, {
+            total: 1,
+            items: [
+              {
+                key: flowKey,
+                entryNodeKey: entryKey,
+                scope: 'e2e',
+                builderVersion: '2',
+                truncated: false,
+                stepCount: 3,
+                entryNode,
+              },
+            ],
+          }),
+      },
+      {
+        method: 'GET',
+        path: detailUrl,
+        respond: () =>
+          apiResponse(200, {
+            key: flowKey,
+            entryNodeKey: entryKey,
+            scope: 'e2e',
+            builderVersion: '2',
+            truncated: false,
+            stepCount: 3,
+            entryNode,
+            steps,
+          }),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/flows`)
+
+    expect(await screen.findByRole('heading', { name: 'Fluxos de operação' })).toBeInTheDocument()
+    const flowLink = await screen.findByRole('link', {
+      name: `Abrir fluxo OrderCard (${flowKey})`,
+    })
+    expect(flowLink).toHaveTextContent('Ponta a ponta')
+    fireEvent.click(flowLink)
+
+    expect(await screen.findByRole('heading', { name: 'OrderCard' })).toBeInTheDocument()
+    expect(screen.getByText('Fluxo Ponta a ponta')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('region', { name: 'DAG do fluxo OrderCard' }),
+    ).toBeInTheDocument()
+    const stepList = screen.getByRole('list', { name: 'Lista textual ordenada do fluxo' })
+    expect(within(stepList).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(stepList).getByText(/Via http_calls · inferida/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/Via http_calls · direta/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/ramificação 1/)).toBeInTheDocument()
+    expect(within(stepList).getByText(/GET \/api\/missing/)).toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('flow')).toBe(flowKey)
+  })
+
   it('mapa do módulo agrupa, expande funções e abre nó e evidência em texto puro', async () => {
     const baseUrl = `/api/runs/${RUN_ID}/module-map?key=${encodeURIComponent(MODULE_KEY)}`
     const expandUrl = `${baseUrl}&expand=${encodeURIComponent(IMPL_TYPE)}`

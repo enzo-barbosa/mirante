@@ -1,0 +1,645 @@
+{
+  "factsVersion": "v0",
+  "workerId": "java-analyzer",
+  "workerVersion": "0.1.0",
+  "language": "java",
+  "nodes": [
+    {
+      "key": "module:maven:com.example:shop",
+      "kind": "module",
+      "name": "shop",
+      "qualifiedName": "com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "artifactId": "shop",
+        "buildTool": "maven",
+        "derivationSource": "maven",
+        "groupId": "com.example"
+      },
+      "evidence": [
+        {
+          "path": "pom.xml",
+          "startLine": 1,
+          "startCol": 1,
+          "endLine": 1,
+          "endCol": 20,
+          "sourceType": "manifest"
+        }
+      ]
+    },
+    {
+      "key": "type:java:com.example.shop.web.OrderController",
+      "kind": "type",
+      "name": "OrderController",
+      "qualifiedName": "com.example.shop.web.OrderController",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "symbolKind": "class",
+        "stereotype": "controller",
+        "annotations": [
+          "RequestMapping",
+          "RestController"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 8,
+          "startCol": 1,
+          "endLine": 8,
+          "endCol": 50,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "type:java:com.example.shop.service.OrderService",
+      "kind": "type",
+      "name": "OrderService",
+      "qualifiedName": "com.example.shop.service.OrderService",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "symbolKind": "interface",
+        "stereotype": "service",
+        "annotations": [
+          "Service"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderService.java",
+          "startLine": 3,
+          "startCol": 1,
+          "endLine": 3,
+          "endCol": 50,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "type:java:com.example.shop.service.OrderServiceImpl",
+      "kind": "type",
+      "name": "OrderServiceImpl",
+      "qualifiedName": "com.example.shop.service.OrderServiceImpl",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "symbolKind": "class",
+        "stereotype": "service",
+        "annotations": [
+          "Service"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 5,
+          "startCol": 1,
+          "endLine": 5,
+          "endCol": 60,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "type:java:com.example.shop.repository.OrderRepository",
+      "kind": "type",
+      "name": "OrderRepository",
+      "qualifiedName": "com.example.shop.repository.OrderRepository",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "symbolKind": "interface",
+        "stereotype": "repository",
+        "annotations": [
+          "Repository"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/repository/OrderRepository.java",
+          "startLine": 3,
+          "startCol": 1,
+          "endLine": 3,
+          "endCol": 60,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "type:java:com.example.shop.domain.Order",
+      "kind": "type",
+      "name": "Order",
+      "qualifiedName": "com.example.shop.domain.Order",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "symbolKind": "class",
+        "stereotype": "entity",
+        "annotations": [
+          "Entity",
+          "Table"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/domain/Order.java",
+          "startLine": 4,
+          "startCol": 1,
+          "endLine": 4,
+          "endCol": 30,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+      "kind": "function",
+      "name": "create",
+      "qualifiedName": "com.example.shop.web.OrderController#create(OrderRequest)",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "parentKey": "type:java:com.example.shop.web.OrderController",
+      "derivation": "direct",
+      "metadata": {
+        "ownerKey": "type:java:com.example.shop.web.OrderController",
+        "signature": "create(OrderRequest)",
+        "visibility": "public",
+        "isStatic": false,
+        "isConstructor": false,
+        "annotations": [
+          "PostMapping"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 10,
+          "startCol": 1,
+          "endLine": 12,
+          "endCol": 5,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:java:com.example.shop.service.OrderService#place(Order)",
+      "kind": "function",
+      "name": "place",
+      "qualifiedName": "com.example.shop.service.OrderService#place(Order)",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "parentKey": "type:java:com.example.shop.service.OrderService",
+      "derivation": "direct",
+      "metadata": {
+        "ownerKey": "type:java:com.example.shop.service.OrderService",
+        "signature": "place(Order)",
+        "visibility": "public",
+        "isStatic": false,
+        "isConstructor": false,
+        "annotations": []
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderService.java",
+          "startLine": 4,
+          "startCol": 1,
+          "endLine": 4,
+          "endCol": 30,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+      "kind": "function",
+      "name": "place",
+      "qualifiedName": "com.example.shop.service.OrderServiceImpl#place(Order)",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "parentKey": "type:java:com.example.shop.service.OrderServiceImpl",
+      "derivation": "direct",
+      "metadata": {
+        "ownerKey": "type:java:com.example.shop.service.OrderServiceImpl",
+        "signature": "place(Order)",
+        "visibility": "public",
+        "isStatic": false,
+        "isConstructor": false,
+        "annotations": []
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 8,
+          "startCol": 1,
+          "endLine": 15,
+          "endCol": 5,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+      "kind": "function",
+      "name": "save",
+      "qualifiedName": "com.example.shop.repository.OrderRepository#save(Order)",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "parentKey": "type:java:com.example.shop.repository.OrderRepository",
+      "derivation": "inferred",
+      "confidence": "high",
+      "metadata": {
+        "ownerKey": "type:java:com.example.shop.repository.OrderRepository",
+        "signature": "save(Order)",
+        "visibility": "public",
+        "isStatic": false,
+        "isConstructor": false,
+        "annotations": [],
+        "synthetic": true,
+        "generatedBy": "spring-data",
+        "heuristicId": "spring-data-crud",
+        "heuristicVersion": "1"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/repository/OrderRepository.java",
+          "startLine": 4,
+          "startCol": 1,
+          "endLine": 4,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "endpoint:http:POST:/api/orders",
+      "kind": "endpoint",
+      "name": "POST /api/orders",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "httpMethod": "POST",
+        "path": "/api/orders",
+        "framework": "spring_mvc"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 9,
+          "startCol": 1,
+          "endLine": 9,
+          "endCol": 24,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "table:postgres:public.orders",
+      "kind": "table",
+      "name": "orders",
+      "qualifiedName": "public.orders",
+      "language": "sql",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "schema": "public",
+        "name": "orders",
+        "origin": "migration"
+      },
+      "evidence": [
+        {
+          "path": "src/main/resources/db/migration/V1__init.sql",
+          "startLine": 1,
+          "startCol": 1,
+          "endLine": 1,
+          "endCol": 32,
+          "sourceType": "migration"
+        }
+      ]
+    },
+    {
+      "key": "external_service:http:https://payments.example.com",
+      "kind": "external_service",
+      "name": "payments.example.com",
+      "qualifiedName": "https://payments.example.com",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "inferred",
+      "confidence": "medium",
+      "metadata": {
+        "name": "payments.example.com",
+        "host": "payments.example.com",
+        "baseUrl": "https://payments.example.com",
+        "category": "http_api",
+        "protocol": "https",
+        "heuristicId": "http-client-pattern",
+        "heuristicVersion": "1"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 12,
+          "startCol": 5,
+          "endLine": 12,
+          "endCol": 70,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "unresolved:java:dynamic:0123456789abcdef",
+      "kind": "unresolved",
+      "name": "pricing",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "reason": "dynamic",
+        "hint": "pricing.calculate/1",
+        "expectedKind": "function"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 13,
+          "startCol": 5,
+          "endLine": 13,
+          "endCol": 30,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "endpoint:http:GET:/api/orders",
+      "kind": "endpoint",
+      "name": "GET /api/orders",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "httpMethod": "GET",
+        "path": "/api/orders",
+        "framework": "spring_mvc"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 10,
+          "startCol": 1,
+          "endLine": 10,
+          "endCol": 24,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "endpoint:http:GET:/api/orders/{id}",
+      "kind": "endpoint",
+      "name": "GET /api/orders/{id}",
+      "language": "java",
+      "moduleKey": "module:maven:com.example:shop",
+      "derivation": "direct",
+      "metadata": {
+        "httpMethod": "GET",
+        "path": "/api/orders/{id}",
+        "framework": "spring_mvc"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 11,
+          "startCol": 1,
+          "endLine": 11,
+          "endCol": 24,
+          "sourceType": "code"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "key": "edge:handled_by:000000000000000000000001",
+      "kind": "handled_by",
+      "fromKey": "endpoint:http:POST:/api/orders",
+      "toKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+      "discriminator": "",
+      "derivation": "direct",
+      "attributes": {},
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 9,
+          "startCol": 1,
+          "endLine": 9,
+          "endCol": 24,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:calls:000000000000000000000002",
+      "kind": "calls",
+      "fromKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+      "toKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {
+        "mode": "sync",
+        "dispatch": "interface"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/web/OrderController.java",
+          "startLine": 11,
+          "startCol": 5,
+          "endLine": 11,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:implements:000000000000000000000003",
+      "kind": "implements",
+      "fromKey": "type:java:com.example.shop.service.OrderServiceImpl",
+      "toKey": "type:java:com.example.shop.service.OrderService",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {},
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 5,
+          "startCol": 30,
+          "endLine": 5,
+          "endCol": 50,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:calls:000000000000000000000004",
+      "kind": "calls",
+      "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+      "toKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+      "discriminator": "",
+      "derivation": "inferred",
+      "confidence": "high",
+      "heuristicId": "spring-data-crud",
+      "heuristicVersion": "1",
+      "attributes": {
+        "mode": "sync",
+        "dispatch": "proxy"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 10,
+          "startCol": 5,
+          "endLine": 10,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:writes:000000000000000000000005",
+      "kind": "writes",
+      "fromKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+      "toKey": "table:postgres:public.orders",
+      "discriminator": "",
+      "derivation": "inferred",
+      "confidence": "high",
+      "heuristicId": "spring-data-crud",
+      "heuristicVersion": "1",
+      "attributes": {
+        "operation": "any",
+        "via": "jpa_method"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/repository/OrderRepository.java",
+          "startLine": 4,
+          "startCol": 1,
+          "endLine": 4,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:calls_external:000000000000000000000006",
+      "kind": "calls_external",
+      "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+      "toKey": "external_service:http:https://payments.example.com",
+      "discriminator": "restclient|POST|https://payments.example.com/v1/charge",
+      "derivation": "inferred",
+      "confidence": "medium",
+      "heuristicId": "http-client-pattern",
+      "heuristicVersion": "1",
+      "attributes": {
+        "protocol": "https",
+        "httpMethod": "POST",
+        "target": "https://payments.example.com/v1/charge",
+        "client": "restclient"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 12,
+          "startCol": 5,
+          "endLine": 12,
+          "endCol": 70,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:calls:000000000000000000000007",
+      "kind": "calls",
+      "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+      "toKey": "unresolved:java:dynamic:0123456789abcdef",
+      "discriminator": "",
+      "derivation": "direct",
+      "attributes": {
+        "mode": "sync"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 13,
+          "startCol": 5,
+          "endLine": 13,
+          "endCol": 30,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:maps_to:000000000000000000000008",
+      "kind": "maps_to",
+      "fromKey": "type:java:com.example.shop.domain.Order",
+      "toKey": "table:postgres:public.orders",
+      "discriminator": "",
+      "derivation": "direct",
+      "attributes": {
+        "via": "table_annotation"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/domain/Order.java",
+          "startLine": 5,
+          "startCol": 1,
+          "endLine": 5,
+          "endCol": 30,
+          "sourceType": "code"
+        }
+      ]
+    },
+    {
+      "key": "edge:depends_on:000000000000000000000009",
+      "kind": "depends_on",
+      "fromKey": "type:java:com.example.shop.service.OrderServiceImpl",
+      "toKey": "type:java:com.example.shop.repository.OrderRepository",
+      "discriminator": "",
+      "derivation": "resolved",
+      "attributes": {
+        "mechanism": "injection"
+      },
+      "evidence": [
+        {
+          "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+          "startLine": 6,
+          "startCol": 5,
+          "endLine": 6,
+          "endCol": 45,
+          "sourceType": "code"
+        }
+      ]
+    }
+  ],
+  "httpCalls": [],
+  "diagnostics": [],
+  "coverage": {
+    "metrics": {
+      "call_sites": 4,
+      "calls_ignored_logging": 0,
+      "calls_inferred": 1,
+      "calls_resolved": 2,
+      "calls_unresolved": 1,
+      "external_calls": 0,
+      "java_files": 6,
+      "java_parsed": 6,
+      "reads": 0,
+      "synthetic_functions": 1,
+      "writes": 1
+    }
+  }
+}

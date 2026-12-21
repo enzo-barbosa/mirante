@@ -3,6 +3,9 @@ import type { Page, Route } from '@playwright/test'
 export const RUN_ID = '11112222-3333-4444-5555-666677778888'
 export const MODULE_KEY = 'module:maven:com.example:shop'
 export const FLOW_KEY = 'flow:backend:d9e57e6da2dbe94ec837faf4'
+export const E2E_FLOW_KEY = 'flow:e2e:0123456789abcdef01234567'
+export const E2E_ENTRY = 'ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard'
+export const E2E_UNRESOLVED = 'unresolved:http:symbol_not_found:0123456789abcdef'
 export const FLOW_ENTRY = 'endpoint:http:POST:/api/orders'
 export const FLOW_CONTROLLER =
   'function:java:com.example.shop.web.OrderController#create(OrderRequest)'
@@ -62,18 +65,28 @@ const RUN_SUMMARY = {
   stage: 'published',
   progress: 100,
   versions: { modelVersion: 'v0' },
-  summary: { nodes: 14, edges: 10, flows: 1 },
+  summary: { nodes: 14, edges: 10, flows: 2 },
   coverage: {
     metrics: {
       'model.nodes': 14,
       'model.edges': 10,
+      'model.edges.http_calls': 2,
+      'model.edges.renders': 1,
       'model.evidence': 19,
-      'model.flows': 1,
+      'model.flows': 2,
       'model.flow_steps': 6,
+      'model.unresolved_nodes': 1,
       'worker.java.call_sites': 4,
       'worker.java.calls_resolved': 2,
       'worker.java.calls_inferred': 1,
       'worker.java.calls_unresolved': 1,
+      'worker.typescript.ui_components': 1,
+      'worker.typescript.hooks': 1,
+      'worker.typescript.renders': 1,
+      'worker.typescript.http_calls': 2,
+      'correlation.http_calls_linked': 0,
+      'correlation.http_calls_ambiguous': 1,
+      'correlation.http_calls_unlinked': 1,
       'model.findings': 0,
     },
   },
@@ -202,7 +215,7 @@ const FLOW_SUMMARY = {
   key: FLOW_KEY,
   entryNodeKey: FLOW_ENTRY,
   scope: 'backend',
-  builderVersion: '1',
+  builderVersion: '2',
   truncated: true,
   stepCount: STEPS.length,
   entryNode: STEPS[0].node,
@@ -211,11 +224,112 @@ const FLOW_DETAIL = {
   key: FLOW_KEY,
   entryNodeKey: FLOW_ENTRY,
   scope: 'backend',
-  builderVersion: '1',
+  builderVersion: '2',
   truncated: true,
   stepCount: STEPS.length,
   entryNode: STEPS[0].node,
   steps: STEPS,
+}
+const E2E_STEPS = [
+  {
+    stepKey: 's0',
+    parentStepKey: null,
+    nodeKey: E2E_ENTRY,
+    viaEdgeKey: null,
+    depth: 0,
+    branchIndex: 0,
+    isPrimary: true,
+    cycleTargetStepKey: null,
+    node: {
+      key: E2E_ENTRY,
+      kind: 'ui_component',
+      name: 'OrderCard',
+      qualifiedName: 'frontend/src/components/OrderCard.tsx#OrderCard',
+      layer: 'frontend.ui',
+    },
+    viaEdge: null,
+  },
+  {
+    stepKey: 's1',
+    parentStepKey: 's0',
+    nodeKey: 'endpoint:http:GET:/api/orders/{id}',
+    viaEdgeKey: 'edge:http_calls:1',
+    depth: 1,
+    branchIndex: 0,
+    isPrimary: true,
+    cycleTargetStepKey: null,
+    node: {
+      key: 'endpoint:http:GET:/api/orders/{id}',
+      kind: 'endpoint',
+      name: 'GET /api/orders/{id}',
+      qualifiedName: '/api/orders/{id}',
+      layer: 'backend.endpoint',
+    },
+    viaEdge: {
+      key: 'edge:http_calls:1',
+      kind: 'http_calls',
+      fromKey: E2E_ENTRY,
+      toKey: 'endpoint:http:GET:/api/orders/{id}',
+      discriminator: 'GET /api/orders/{}',
+      derivation: 'inferred',
+      attributes: {
+        httpMethod: 'GET',
+        urlTemplate: '/api/orders/{}',
+        urlKind: 'template',
+        matchKind: 'ambiguous',
+      },
+    },
+  },
+  {
+    stepKey: 's2',
+    parentStepKey: 's0',
+    nodeKey: E2E_UNRESOLVED,
+    viaEdgeKey: 'edge:http_calls:2',
+    depth: 1,
+    branchIndex: 1,
+    isPrimary: false,
+    cycleTargetStepKey: null,
+    node: {
+      key: E2E_UNRESOLVED,
+      kind: 'unresolved',
+      name: 'GET /api/missing',
+      qualifiedName: null,
+      layer: 'unresolved',
+    },
+    viaEdge: {
+      key: 'edge:http_calls:2',
+      kind: 'http_calls',
+      fromKey: E2E_ENTRY,
+      toKey: E2E_UNRESOLVED,
+      discriminator: 'GET /api/missing',
+      derivation: 'direct',
+      attributes: {
+        httpMethod: 'GET',
+        urlTemplate: '/api/missing',
+        urlKind: 'literal',
+        matchKind: 'unlinked',
+      },
+    },
+  },
+]
+const E2E_SUMMARY = {
+  key: E2E_FLOW_KEY,
+  entryNodeKey: E2E_ENTRY,
+  scope: 'e2e',
+  builderVersion: '2',
+  truncated: false,
+  stepCount: E2E_STEPS.length,
+  entryNode: E2E_STEPS[0].node,
+}
+const E2E_DETAIL = {
+  key: E2E_FLOW_KEY,
+  entryNodeKey: E2E_ENTRY,
+  scope: 'e2e',
+  builderVersion: '2',
+  truncated: false,
+  stepCount: E2E_STEPS.length,
+  entryNode: E2E_STEPS[0].node,
+  steps: E2E_STEPS,
 }
 const OVERVIEW = {
   modules: [
@@ -393,10 +507,12 @@ export async function mockApi(
       return json(route, 200, OVERVIEW)
     }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/flows`) {
-      return json(route, 200, { total: 1, items: [FLOW_SUMMARY] })
+      return json(route, 200, { total: 2, items: [FLOW_SUMMARY, E2E_SUMMARY] })
     }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/flows/detail`) {
-      if (url.searchParams.get('key') === FLOW_KEY) return json(route, 200, FLOW_DETAIL)
+      const key = url.searchParams.get('key')
+      if (key === FLOW_KEY) return json(route, 200, FLOW_DETAIL)
+      if (key === E2E_FLOW_KEY) return json(route, 200, E2E_DETAIL)
       return json(route, 404, { error: { code: 'FLOW_NOT_FOUND', message: 'Fluxo não encontrado' } })
     }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/node`) {

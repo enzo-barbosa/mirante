@@ -85,8 +85,8 @@ class PersistenceIntegrationTest {
     assertThat(run.updatedAt).isNotNull();
     assertThat(run.versions)
         .containsEntry("modelVersion", "v0")
-        .containsEntry("correlationVersion", "1")
-        .containsEntry("flowBuilderVersion", "1");
+        .containsEntry("correlationVersion", "2")
+        .containsEntry("flowBuilderVersion", "2");
     assertThat(run.versions.get("rulesetVersion")).isNull();
     assertThat(((Map<?, ?>) run.versions.get("adapters")).get("java-analyzer"))
         .isEqualTo("0.1.0");
@@ -185,6 +185,81 @@ class PersistenceIntegrationTest {
     assertThat(steps.get(7).nodeKey()).isEqualTo("external_service:http:https://payments.example.com");
     assertThat(steps.get(7).branchIndex()).isEqualTo(2);
     assertThat(steps).allSatisfy(step -> assertThat(step.cycleTargetStepKey()).isNull());
+  }
+
+  @Test
+  void pipelinePersistsMultiStackModelWithTwoArtifactsVersionsAndE2eFlows() throws Exception {
+    Seed seed = seed();
+    String backendJson = multiBackendFactsJson();
+    String frontendJson = frontendFactsJson();
+    FactsArtifact backend = objectMapper.readValue(backendJson, FactsArtifact.class);
+    FactsArtifact frontend = objectMapper.readValue(frontendJson, FactsArtifact.class);
+    ModelArtifact expectedModel =
+        correlationService.correlate(List.of(frontend, backend));
+
+    PipelineResult result = pipeline.run(seed.runId(), backendJson, frontendJson);
+
+    assertThat(result.success()).isTrue();
+    AnalysisRun run = runs.findById(seed.runId()).orElseThrow();
+    assertThat(run.status).isEqualTo("succeeded");
+    assertThat(run.versions)
+        .containsEntry("correlationVersion", "2")
+        .containsEntry("flowBuilderVersion", "2");
+    Map<?, ?> adapters = (Map<?, ?>) run.versions.get("adapters");
+    assertThat(adapters.get("java-analyzer")).isEqualTo("0.1.0");
+    assertThat(adapters.get("ts-analyzer")).isEqualTo("0.1.0");
+    assertThat(((Number) run.summary.get("flows")).intValue())
+        .isEqualTo(expectedModel.flows().size());
+    assertThat(((Number) run.summary.get("flowSteps")).intValue())
+        .isEqualTo(expectedModel.flows().stream().mapToInt(flow -> flow.steps().size()).sum());
+
+    List<AnalysisArtifact> storedArtifacts =
+        artifacts.findByRunIdOrderByKindAscProducerIdAsc(seed.runId());
+    assertThat(storedArtifacts).hasSize(2);
+    assertThat(storedArtifacts)
+        .extracting(artifact -> artifact.producerId)
+        .containsExactly("java-analyzer", "ts-analyzer");
+    assertThat(storedArtifacts.get(0).relPath)
+        .isEqualTo("runs/" + seed.runId() + "/facts/java-analyzer-0.1.0.json");
+    assertThat(storedArtifacts.get(1).relPath)
+        .isEqualTo("runs/" + seed.runId() + "/facts/ts-analyzer-0.1.0.json");
+    assertThat(storage.readArtifact(storedArtifacts.get(0).relPath))
+        .isEqualTo(backendJson.getBytes(StandardCharsets.UTF_8));
+    assertThat(storage.readArtifact(storedArtifacts.get(1).relPath))
+        .isEqualTo(frontendJson.getBytes(StandardCharsets.UTF_8));
+
+    Coverage coverage = coverages.findById(seed.runId()).orElseThrow();
+    assertThat(coverage.metrics)
+        .containsEntry("worker.java.call_sites", 4)
+        .containsEntry("worker.typescript.http_calls", 5)
+        .containsEntry("correlation.http_calls", 5)
+        .containsEntry("correlation.http_calls_linked", 2)
+        .containsEntry("correlation.http_calls_ambiguous", 1)
+        .containsEntry("correlation.http_calls_unlinked", 2)
+        .containsEntry("model.edges.http_calls", 6)
+        .containsEntry("model.edges.renders", 1);
+    assertThat(queries.countNodes(seed.runId())).isEqualTo(expectedModel.nodes().size());
+    assertThat(queries.countEdges(seed.runId())).isEqualTo(expectedModel.edges().size());
+    assertThat(queries.countFlows(seed.runId())).isEqualTo(5);
+    assertThat(queries.countDiagnostics(seed.runId())).isEqualTo(4);
+    assertThat(queries.edgeKinds(seed.runId())).contains("http_calls", "renders");
+    assertThat(queries.node(seed.runId(), "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard")
+            .orElseThrow()
+            .layer())
+        .isEqualTo("frontend.ui");
+    assertThat(queries.node(seed.runId(), "module:frontend:shop-web").orElseThrow().layer())
+        .isEqualTo("frontend.module");
+    List<String> flowKeys = queries.flowKeys(seed.runId());
+    String e2eKey =
+        flowKeys.stream().filter(key -> key.startsWith("flow:e2e:")).findFirst().orElseThrow();
+    List<ModelQueryRepository.FlowStepRow> e2eSteps =
+        queries.flowSteps(seed.runId(), e2eKey);
+    assertThat(e2eSteps).isNotEmpty();
+    assertThat(e2eSteps.get(0).nodeKey())
+        .isIn(
+            "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "function:ts:frontend/src/hooks/useOrders.ts#useOrders");
+    assertThat(e2eSteps).anySatisfy(step -> assertThat(step.nodeKey()).startsWith("endpoint:http:"));
   }
 
   @Test
@@ -368,6 +443,15 @@ class PersistenceIntegrationTest {
 
   private static String factsJson() throws Exception {
     return Files.readString(Path.of("src/test/resources/fixtures/facts/backend-fixture.json"));
+  }
+
+  private static String multiBackendFactsJson() throws Exception {
+    return Files.readString(
+        Path.of("src/test/resources/fixtures/facts/backend-multi-fixture.json"));
+  }
+
+  private static String frontendFactsJson() throws Exception {
+    return Files.readString(Path.of("src/test/resources/fixtures/facts/frontend-fixture.json"));
   }
 
   private record Seed(UUID projectId, UUID snapshotId, UUID runId) {}

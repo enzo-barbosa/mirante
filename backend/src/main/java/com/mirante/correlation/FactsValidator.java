@@ -35,6 +35,9 @@ public final class FactsValidator {
   private static final Set<String> CONFIDENCES = Set.of("high", "medium", "low");
   private static final Set<String> SOURCE_TYPES = Set.of("code", "config", "migration", "manifest");
   private static final Set<String> SEVERITIES = Set.of("info", "warning", "error");
+  private static final Set<String> HTTP_METHODS =
+      Set.of("GET", "POST", "PUT", "DELETE", "PATCH", "REQUEST");
+  private static final Set<String> URL_KINDS = Set.of("literal", "template", "dynamic");
   private static final Pattern CODE = Pattern.compile("^[A-Z][A-Z0-9_]+$");
 
   private FactsValidator() {}
@@ -44,12 +47,16 @@ public final class FactsValidator {
     if (!"v0".equals(facts.factsVersion())) throw error("factsVersion deve ser v0");
     requireText(facts.workerId(), "workerId");
     requireText(facts.workerVersion(), "workerVersion");
-    if (!"java".equals(facts.language())) throw error("language deve ser java");
+    if (!"java".equals(facts.language()) && !"typescript".equals(facts.language())) {
+      throw error("language inválida");
+    }
     if (facts.nodes() == null) throw error("nodes ausente");
     if (facts.edges() == null) throw error("edges ausente");
     if (facts.httpCalls() == null) throw error("httpCalls ausente");
     if (facts.diagnostics() == null) throw error("diagnostics ausente");
-    if (!facts.httpCalls().isEmpty()) throw error("httpCalls inesperado em fatos Java");
+    if ("java".equals(facts.language()) && !facts.httpCalls().isEmpty()) {
+      throw error("httpCalls inesperado em fatos Java");
+    }
 
     Set<String> nodeKeys = new HashSet<>();
     for (FactsArtifact.Node node : facts.nodes()) {
@@ -79,6 +86,10 @@ public final class FactsValidator {
               + "|"
               + edge.discriminator();
       if (!semanticEdges.add(semantic)) throw error("relação semântica duplicada");
+    }
+
+    for (FactsArtifact.HttpCall httpCall : facts.httpCalls()) {
+      validateHttpCall(httpCall, nodeKeys);
     }
 
     for (FactsArtifact.Diagnostic diagnostic : facts.diagnostics()) {
@@ -130,6 +141,22 @@ public final class FactsValidator {
       }
     }
     validateEvidence(edge.evidence());
+  }
+
+  private static void validateHttpCall(FactsArtifact.HttpCall httpCall, Set<String> nodeKeys) {
+    if (httpCall == null) throw error("chamada HTTP nula");
+    requireKey(httpCall.callerKey());
+    if (!nodeKeys.contains(httpCall.callerKey())) {
+      throw error("callerKey de httpCall referencia nó inexistente");
+    }
+    if (httpCall.httpMethod() == null || !HTTP_METHODS.contains(httpCall.httpMethod())) {
+      throw error("httpMethod inválido");
+    }
+    if (httpCall.url() == null || httpCall.url().isBlank()) throw error("url de httpCall ausente");
+    if (httpCall.urlKind() == null || !URL_KINDS.contains(httpCall.urlKind())) {
+      throw error("urlKind inválido");
+    }
+    validateEvidence(httpCall.evidence());
   }
 
   private static void validateDiagnostic(FactsArtifact.Diagnostic diagnostic) {
