@@ -7,6 +7,8 @@ import com.mirante.correlation.ModelCorrelationService;
 import com.mirante.model.ModelArtifact;
 import com.mirante.persistence.ArtifactStorage;
 import com.mirante.persistence.StorageException;
+import com.mirante.rules.RuleEngine;
+import com.mirante.rules.RuleResult;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,21 +33,32 @@ public class AnalysisPipelineService {
   private final ModelCorrelationService correlationService;
   private final ArtifactStorage artifactStorage;
   private final ModelPublicationService publicationService;
+  private final RuleEngine ruleEngine;
 
   public record PreparedRun(
       ModelArtifact model,
       List<ArtifactStorage.StoredArtifact> artifacts,
-      Map<String, Object> versions) {}
+      Map<String, Object> versions,
+      List<FactsArtifact> facts) {
+    public PreparedRun(
+        ModelArtifact model,
+        List<ArtifactStorage.StoredArtifact> artifacts,
+        Map<String, Object> versions) {
+      this(model, artifacts, versions, List.of());
+    }
+  }
 
   public AnalysisPipelineService(
       ObjectMapper objectMapper,
       ModelCorrelationService correlationService,
       ArtifactStorage artifactStorage,
-      ModelPublicationService publicationService) {
+      ModelPublicationService publicationService,
+      RuleEngine ruleEngine) {
     this.objectMapper = objectMapper;
     this.correlationService = correlationService;
     this.artifactStorage = artifactStorage;
     this.publicationService = publicationService;
+    this.ruleEngine = ruleEngine;
   }
 
   public PipelineResult run(UUID runId, String factsJson) {
@@ -64,7 +77,7 @@ public class AnalysisPipelineService {
     PreparedRun prepared = null;
     try {
       publicationService.markRunning(runId);
-      prepared = prepareAll(runId, payloads);
+      prepared = applyRules(prepareAll(runId, payloads));
       String error = publishPrepared(runId, prepared);
       if (error != null) {
         return new PipelineResult(runId, false, error);
@@ -132,7 +145,16 @@ public class AnalysisPipelineService {
       }
       throw e;
     }
-    return new PreparedRun(model, List.copyOf(stored), versions(factsList));
+    return new PreparedRun(model, List.copyOf(stored), versions(factsList), List.copyOf(factsList));
+  }
+
+  /** Aplica o motor determinístico de regras sobre o modelo preparado e registra o rulesetVersion. */
+  public PreparedRun applyRules(PreparedRun prepared) {
+    if (prepared == null) return null;
+    RuleResult result = ruleEngine.apply(prepared.model(), prepared.facts());
+    Map<String, Object> versions = new TreeMap<>(prepared.versions());
+    versions.put("rulesetVersion", result.rulesetVersion());
+    return new PreparedRun(result.model(), prepared.artifacts(), versions, prepared.facts());
   }
 
   /** Publica o modelo atomicamente; em erro remove todos os artefatos de fatos recém-gravados. */

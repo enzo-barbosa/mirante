@@ -80,6 +80,7 @@ class RunExecutionServiceTest {
     when(worker.run(eq(runId), eq(snapshotId), any())).thenReturn("{}");
     when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any())).thenReturn(Optional.empty());
     when(pipeline.prepare(runId, "{}")).thenReturn(prepared);
+    when(pipeline.applyRules(prepared)).thenReturn(prepared);
   }
 
   private Snapshot snapshot(String sourceType, String status) {
@@ -112,6 +113,7 @@ class RunExecutionServiceTest {
         pipeline,
         publication);
     when(tsWorker.runIfFrontend(eq(runId), eq(snapshotId), any())).thenReturn(Optional.empty());
+    when(pipeline.applyRules(prepared)).thenReturn(prepared);
   }
 
   @Test
@@ -131,6 +133,7 @@ class RunExecutionServiceTest {
     order.verify(state).updateStage(runId, "correlating", 55);
     order.verify(pipeline).prepare(runId, "{}");
     order.verify(state).updateStage(runId, "applying_rules", 75);
+    order.verify(pipeline).applyRules(prepared);
     order.verify(state).updateStage(runId, "publishing", 90);
     order.verify(pipeline).publishPrepared(runId, prepared);
     verifyNoInteractions(githubIngestion, publication);

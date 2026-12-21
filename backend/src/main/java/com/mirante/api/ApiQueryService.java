@@ -311,7 +311,8 @@ public class ApiQueryService {
 
   public ApiDtos.Findings findings(UUID runId) {
     requireReadableRun(runId);
-    return new ApiDtos.Findings(0, List.of());
+    List<com.mirante.model.ModelFinding> items = queries.findings(runId);
+    return new ApiDtos.Findings(items.size(), items);
   }
 
   private AnalysisRun requireReadableRun(UUID runId) {

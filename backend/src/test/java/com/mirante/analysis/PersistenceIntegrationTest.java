@@ -6,6 +6,7 @@ import com.mirante.correlation.FactsArtifact;
 import com.mirante.correlation.ModelCorrelationService;
 import com.mirante.model.ModelArtifact;
 import com.mirante.model.ModelEdge;
+import com.mirante.model.ModelFinding;
 import com.mirante.persistence.ArtifactStorage;
 import com.mirante.persistence.ModelQueryRepository;
 import com.mirante.persistence.entity.AnalysisArtifact;
@@ -20,7 +21,10 @@ import com.mirante.persistence.repository.AppUserRepository;
 import com.mirante.persistence.repository.CoverageRepository;
 import com.mirante.persistence.repository.ProjectRepository;
 import com.mirante.persistence.repository.SnapshotRepository;
+import com.mirante.rules.RuleEngine;
+import com.mirante.rules.RuleRegistry;
 import com.mirante.support.PostgresTestSupport;
+import com.mirante.support.RuleFactsDemo;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,10 +37,12 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -61,6 +67,8 @@ class PersistenceIntegrationTest {
   @Autowired ArtifactStorage storage;
   @Autowired ModelQueryRepository queries;
   @Autowired ObjectMapper objectMapper;
+  @Autowired JdbcClient jdbc;
+  @TempDir Path tempDir;
 
   @Test
   void pipelinePersistsCorrelatedModelFlowsArtifactAndCoverage() throws Exception {
@@ -87,7 +95,7 @@ class PersistenceIntegrationTest {
         .containsEntry("modelVersion", "v0")
         .containsEntry("correlationVersion", "2")
         .containsEntry("flowBuilderVersion", "2");
-    assertThat(run.versions.get("rulesetVersion")).isNull();
+    assertThat(run.versions.get("rulesetVersion")).isEqualTo(com.mirante.rules.RuleRegistry.rulesetVersion());
     assertThat(((Map<?, ?>) run.versions.get("adapters")).get("java-analyzer"))
         .isEqualTo("0.1.0");
     assertThat(run.summary)
@@ -263,6 +271,140 @@ class PersistenceIntegrationTest {
   }
 
   @Test
+  void pipelinePersistsRuleFindingsAnchorsEvidenceRulesetVersionAndCascades() throws Exception {
+    Seed seed = seed();
+    String ruleFactsJson = RuleFactsDemo.factsJson(tempDir.resolve("rule-facts.json"));
+
+    PipelineResult result = pipeline.run(seed.runId(), ruleFactsJson);
+
+    assertThat(result.success()).isTrue();
+    AnalysisRun run = runs.findById(seed.runId()).orElseThrow();
+    assertThat(run.status).isEqualTo("succeeded");
+    assertThat(run.versions).containsEntry("rulesetVersion", RuleRegistry.rulesetVersion());
+    assertThat(run.summary).containsEntry("findings", 6);
+    Coverage coverage = coverages.findById(seed.runId()).orElseThrow();
+    assertThat(coverage.metrics)
+        .containsEntry("model.findings", 6)
+        .containsEntry("rules.evaluated", 5)
+        .containsEntry("rules.errors", 0)
+        .containsEntry("rules.findings.PERF-001", 3)
+        .containsEntry("rules.findings.PERF-002", 0)
+        .containsEntry("rules.findings.PERF-003", 1)
+        .containsEntry("rules.findings.PERF-004", 1)
+        .containsEntry("rules.findings.PERF-005", 1);
+    assertThat(queries.coverageMetrics(seed.runId())).isEqualTo(coverage.metrics);
+
+    assertThat(jdbc.sql("SELECT count(*) FROM finding WHERE run_id = :runId")
+            .param("runId", seed.runId()).query(Long.class).single())
+        .isEqualTo(6L);
+    assertThat(jdbc.sql("SELECT count(*) FROM finding WHERE run_id = :runId AND fingerprint <> finding_key")
+            .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql(
+            """
+            SELECT count(*) FROM finding f
+            WHERE f.run_id = :runId
+              AND (NOT EXISTS (SELECT 1 FROM finding_anchor a WHERE a.finding_id = f.id)
+                OR NOT EXISTS (SELECT 1 FROM finding_evidence fe WHERE fe.finding_id = f.id))
+            """)
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql(
+            "SELECT count(*) FROM finding_anchor a JOIN finding f ON f.id = a.finding_id WHERE f.run_id = :runId")
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isPositive();
+    assertThat(jdbc.sql(
+            "SELECT count(*) FROM finding_evidence fe JOIN finding f ON f.id = fe.finding_id WHERE f.run_id = :runId")
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isPositive();
+    assertThat(jdbc.sql(
+            "SELECT count(DISTINCT anchor_type) FROM finding_anchor a JOIN finding f ON f.id = a.finding_id WHERE f.run_id = :runId")
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isEqualTo(3L);
+    assertThat(jdbc.sql(
+            """
+            SELECT recommendation->>'action' FROM finding
+            WHERE run_id = :runId AND rule_id = 'PERF-005'
+            """)
+        .param("runId", seed.runId()).query(String.class).single())
+        .isNotBlank();
+    List<Long> findingIds =
+        jdbc.sql("SELECT id FROM finding WHERE run_id = :runId ORDER BY id")
+            .param("runId", seed.runId()).query(Long.class).list();
+    long findingId = findingIds.get(0);
+
+    projects.deleteById(seed.projectId());
+    projects.flush();
+
+    assertThat(jdbc.sql("SELECT count(*) FROM finding WHERE run_id = :runId")
+            .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql("SELECT count(*) FROM finding_anchor WHERE finding_id = :id")
+            .param("id", findingId).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql("SELECT count(*) FROM finding_evidence WHERE finding_id = :id")
+            .param("id", findingId).query(Long.class).single())
+        .isZero();
+  }
+
+  @Test
+  void publicationRollsBackFindingWhenEvidenceReferenceIsMissing() throws Exception {
+    Seed seed = seed();
+    String factsJson = factsJson();
+    FactsArtifact facts = objectMapper.readValue(factsJson, FactsArtifact.class);
+    ModelArtifact model = correlationService.correlate(facts);
+    ModelFinding badFinding =
+        new ModelFinding(
+            "finding:TEST-001:0123456789abcdef01234567",
+            "TEST-001",
+            "1",
+            "risk_pattern",
+            "high",
+            "Título",
+            "Resumo",
+            new ModelFinding.Anchors(
+                List.of(model.nodes().get(0).key()), List.of(), List.of()),
+            List.of("ev-missing"),
+            List.of("Premissa"),
+            List.of("Verificar"),
+            new ModelFinding.Recommendation("Ação", "Benefício", List.of("Risco")),
+            List.of("Refutação"),
+            Map.of("input", "valor"));
+    ModelArtifact broken =
+        new ModelArtifact(
+            model.modelVersion(),
+            model.nodes(),
+            model.edges(),
+            model.flows(),
+            List.of(badFinding),
+            model.evidence(),
+            model.diagnostics(),
+            model.coverage());
+    ArtifactStorage.StoredArtifact stored =
+        storage.storeFacts(
+            seed.runId(), facts.workerId(), facts.workerVersion(), facts.factsVersion(), factsJson);
+    Map<String, Object> versions = new TreeMap<>();
+    versions.put("modelVersion", "v0");
+
+    String error = publicationService.publish(seed.runId(), broken, stored, versions);
+
+    assertThat(error).isEqualTo("PUBLICATION_FAILED");
+    assertNoModelRows(seed.runId());
+    assertThat(jdbc.sql("SELECT count(*) FROM finding WHERE run_id = :runId")
+            .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql(
+            "SELECT count(*) FROM finding_anchor a JOIN finding f ON f.id = a.finding_id WHERE f.run_id = :runId")
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    assertThat(jdbc.sql(
+            "SELECT count(*) FROM finding_evidence fe JOIN finding f ON f.id = fe.finding_id WHERE f.run_id = :runId")
+        .param("runId", seed.runId()).query(Long.class).single())
+        .isZero();
+    storage.deleteArtifact(stored.relPath());
+  }
+
+  @Test
   void pipelineMarksRunFailedAndLeavesNoModelForInvalidFactsOrArtifactConflict() throws Exception {
     Seed invalid = seed();
     PipelineResult invalidResult = pipeline.run(invalid.runId(), "{\"factsVersion\":\"v9\"}");
@@ -406,6 +548,9 @@ class PersistenceIntegrationTest {
   }
 
   private void assertNoModelRows(UUID runId) {
+    assertThat(jdbc.sql("SELECT count(*) FROM finding WHERE run_id = :runId")
+            .param("runId", runId).query(Long.class).single())
+        .isZero();
     assertThat(queries.countNodes(runId)).isZero();
     assertThat(queries.countEdges(runId)).isZero();
     assertThat(queries.countEvidence(runId)).isZero();

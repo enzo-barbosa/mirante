@@ -13,7 +13,9 @@ import com.mirante.persistence.repository.AnalysisRunRepository;
 import com.mirante.persistence.repository.AppUserRepository;
 import com.mirante.persistence.repository.ProjectRepository;
 import com.mirante.persistence.repository.SnapshotRepository;
+import com.mirante.rules.RuleRegistry;
 import com.mirante.support.PostgresTestSupport;
+import com.mirante.support.RuleFactsDemo;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -30,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -86,6 +89,8 @@ class ApiIntegrationTest {
   @Autowired ArtifactStorage storage;
   @Autowired ObjectMapper objectMapper;
   @Autowired JdbcClient jdbc;
+
+  @TempDir Path tempDir;
 
   @Test
   void multiStackRunExposesCrossStackCoverageLayersAndE2eFlowsThroughApi() throws Exception {
@@ -159,6 +164,88 @@ class ApiIntegrationTest {
   }
 
   @Test
+  void findingsEndpointReturnsRuleEngineFindingsOrderedWithEvidence() throws Exception {
+    Seed seed = seed(false);
+    writeSnapshotLines(
+        seed.snapshotId(),
+        List.of(
+            "src/main/java/com/example/rules/service/OrderService.java",
+            "src/main/java/com/example/rules/web/OrderController.java",
+            "src/main/java/com/example/rules/repository/OrderRepository.java",
+            "src/main/java/com/example/rules/domain/Order.java",
+            "src/main/resources/application.yml"));
+    String factsJson = RuleFactsDemo.factsJson(tempDir.resolve("rule-facts.json"));
+    assertThat(pipeline.run(seed.runId(), factsJson).success()).isTrue();
+
+    JsonNode run = json(get("/api/runs/" + seed.runId()));
+    assertThat(run.path("versions").path("rulesetVersion").asString())
+        .isEqualTo(RuleRegistry.rulesetVersion());
+    assertThat(run.path("summary").path("findings").asInt()).isEqualTo(6);
+    assertThat(run.path("coverage").path("metrics").path("model.findings").asInt()).isEqualTo(6);
+    assertThat(run.path("coverage").path("metrics").path("rules.evaluated").asInt()).isEqualTo(5);
+
+    HttpResponse<String> response = get("/api/runs/" + seed.runId() + "/findings");
+    assertThat(response.statusCode()).isEqualTo(200);
+    JsonNode payload = json(response);
+    assertThat(payload.path("total").asInt()).isEqualTo(6);
+    JsonNode items = payload.path("items");
+    assertThat(items).hasSize(6);
+    List<String> order = new ArrayList<>();
+    List<String> ruleIds = new ArrayList<>();
+    for (JsonNode item : items) {
+      String ruleId = item.path("ruleId").asString();
+      String key = item.path("key").asString();
+      order.add(ruleId + "|" + key);
+      ruleIds.add(ruleId);
+      assertThat(item.path("ruleVersion").asString()).isEqualTo("1");
+      assertThat(item.path("category").asString()).isIn("risk_pattern", "opportunity");
+      assertThat(item.path("confidence").asString()).isIn("high", "medium");
+      assertThat(item.path("title").asString()).isNotBlank();
+      assertThat(item.path("summary").asString()).isNotBlank();
+      assertThat(item.path("anchors").path("nodeKeys").isArray()).isTrue();
+      assertThat(item.path("anchors").path("edgeKeys").isArray()).isTrue();
+      assertThat(item.path("anchors").path("flowKeys").isArray()).isTrue();
+      assertThat(item.path("evidenceIds")).isNotEmpty();
+      for (JsonNode evidenceId : item.path("evidenceIds")) {
+        assertThat(evidenceId.asString()).startsWith("ev-");
+      }
+      assertThat(item.path("assumptions").isArray()).isTrue();
+      assertThat(item.path("verification")).isNotEmpty();
+      assertThat(item.path("recommendation").path("action").asString()).isNotBlank();
+      assertThat(item.path("recommendation").path("expectedBenefit").asString()).isNotBlank();
+      assertThat(item.path("recommendation").path("risks").isArray()).isTrue();
+      assertThat(item.path("refutation").isArray()).isTrue();
+      assertThat(item.path("inputs").isObject()).isTrue();
+    }
+    assertThat(order).isSorted().doesNotHaveDuplicates();
+    assertThat(ruleIds)
+        .contains("PERF-001", "PERF-003", "PERF-004", "PERF-005")
+        .doesNotContain("PERF-002");
+    assertThat(ruleIds.stream().filter("PERF-001"::equals).count()).isEqualTo(3);
+
+    String evidenceId = items.get(0).path("evidenceIds").get(0).asString();
+    HttpResponse<String> snippetResponse =
+        get("/api/runs/" + seed.runId() + "/evidence/" + encode(evidenceId) + "/snippet?maxLines=4");
+    assertThat(snippetResponse.statusCode()).isEqualTo(200);
+    JsonNode snippet = json(snippetResponse);
+    assertThat(snippet.path("lines")).isNotEmpty();
+    assertThat(snippet.path("lines").get(0).path("text").asString()).startsWith("linha ");
+  }
+
+  private void writeSnapshotLines(UUID snapshotId, List<String> paths) throws Exception {
+    Path snapshotDir = storage.root().resolve("snapshots").resolve(snapshotId.toString());
+    StringBuilder content = new StringBuilder();
+    for (int line = 1; line <= 200; line++) {
+      content.append("linha ").append(line).append('\n');
+    }
+    for (String relative : paths) {
+      Path file = snapshotDir.resolve(relative);
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, content.toString(), StandardCharsets.UTF_8);
+    }
+  }
+
+  @Test
   void runOverviewNodeAndFindingsFollowTheContract() throws Exception {
     Seed seed = seedWithPipeline();
 
@@ -176,7 +263,7 @@ class ApiIntegrationTest {
         .isEqualTo("0.1.0");
     assertThat(run.path("versions").path("correlationVersion").asString()).isEqualTo("2");
     assertThat(run.path("versions").path("flowBuilderVersion").asString()).isEqualTo("2");
-    assertThat(run.path("versions").path("rulesetVersion").isNull()).isTrue();
+    assertThat(run.path("versions").path("rulesetVersion").asString()).isEqualTo(com.mirante.rules.RuleRegistry.rulesetVersion());
     assertThat(run.path("summary").path("nodes").asInt()).isEqualTo(14);
     assertThat(run.path("summary").path("edges").asInt()).isEqualTo(10);
     assertThat(run.path("summary").path("flows").asInt()).isEqualTo(1);

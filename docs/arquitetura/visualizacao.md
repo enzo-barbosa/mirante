@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-20
+atualizado: 2026-12-21
 revisar_quando: mudar rotas/URL, telas, projeções visuais, codificação do grafo, estados de UI, autenticação da SPA ou orçamento de renderização
 ---
 
@@ -25,7 +25,7 @@ Dono do contrato de **informação, rotas/URL, telas, componentes, projeções v
 | `/projects/:projectId` | Projeto: análises/snapshots, submissão ZIP/GitHub. Exige sessão e ownership (API responde 404 para terceiro). |
 | `/runs/:runId` ou `/runs/:runId/architecture` | Análise, aba Arquitetura (padrão) com subvisões por query string. Exige sessão/ownership. |
 | `/runs/:runId/flows` | Análise, aba Fluxos: lista de fluxos, DAG em camadas e lista textual ordenada equivalente; query `flow`, `step`, `evidence`. Exige sessão/ownership. |
-| `/runs/:runId/findings` | Análise, aba Achados (estado vazio até F6). |
+| `/runs/:runId/findings` | Análise, aba Achados (estado vazio até F6c; API `/api/runs/{runId}/findings` já existe desde F6b). |
 | rota desconhecida | Estado 404 com retorno ao dashboard. |
 
 - **Navegação:** History API + `URLSearchParams` (sem biblioteca de roteamento); back/forward e deep links funcionam e são recarregáveis. Rotas desconhecidas não quebram a SPA.
@@ -51,7 +51,7 @@ Dono do contrato de **informação, rotas/URL, telas, componentes, projeções v
   - Erros de limites/kill switch/validação/inatividade são exibidos com o código estável (ex.: `ACTIVE_RUN_LIMIT_REACHED`, `QUEUE_FULL`, `STORAGE_LIMIT_REACHED`, `INGESTION_DISABLED`, `ZIP_TOO_LARGE`, `INVALID_GITHUB_URL`).
 - **Análise (`/runs/:runId/:section`):** carrega `GET /api/runs/{runId}/status` e continua polling enquanto `queued`/`running` (parada em terminais ou unmount); exibe badge de status, estágio, barra de progresso acessível (`role="progressbar"`), erro estruturado e timestamps; oferece **Cancelar análise** (`POST /api/runs/{runId}/cancel`) enquanto ativo, com estado de cancelamento solicitado/terminal; abas Arquitetura/Fluxos/Achados navegáveis por URL. Em run `succeeded`, o cabeçalho oferece a **busca global**; em run não publicado a aba Arquitetura informa que a visão aguarda a conclusão.
 - **Arquitetura (`/runs/:runId/architecture`):** subvisões `Visão geral`, `Mapa do módulo` e `Exploração` com painel de nó e gaveta de evidência laterais; cada subvisão trata vazio, carregando (`role="status"`), erro com `code` + retry e truncamento com ação de refinar. A API de consulta exige run `succeeded`.
-- **Fluxos (`/runs/:runId/flows`):** em run `succeeded`, carrega `GET /api/runs/{runId}/flows` (lista ordenada por `key` com entrada, escopo `backend`/`e2e` rotulado como Backend/Ponta a ponta, `stepCount`, `truncated`) e, quando `flow` está selecionado, `GET /api/runs/{runId}/flows/detail?key=`; renderiza DAG em camadas + lista textual ordenada equivalente e reutiliza painel do nó/gaveta de evidência via `step`/`evidence`. Fluxos `e2e` têm raiz em componente/função frontend e mostram as arestas `http_calls` (inferidas/ambíguas em ramos e folhas `unresolved` explícitas). Em run não publicado, informa que os fluxos aguardam a conclusão. A aba Achados permanece vazia até F6.
+- **Fluxos (`/runs/:runId/flows`):** em run `succeeded`, carrega `GET /api/runs/{runId}/flows` (lista ordenada por `key` com entrada, escopo `backend`/`e2e` rotulado como Backend/Ponta a ponta, `stepCount`, `truncated`) e, quando `flow` está selecionado, `GET /api/runs/{runId}/flows/detail?key=`; renderiza DAG em camadas + lista textual ordenada equivalente e reutiliza painel do nó/gaveta de evidência via `step`/`evidence`. Fluxos `e2e` têm raiz em componente/função frontend e mostram as arestas `http_calls` (inferidas/ambíguas em ramos e folhas `unresolved` explícitas). Em run não publicado, informa que os fluxos aguardam a conclusão. A aba Achados permanece vazia até F6c; a API `GET /api/runs/{runId}/findings` já está disponível desde F6b.
 - **Busca global (botão no cabeçalho da análise ou `Ctrl/Cmd+K`, fecha com `Esc`):** diálogo acessível com campo e envio; `GET /api/runs/{runId}/search?q=<termo>&limit=10`; valida 2..100 caracteres, mostra carregando/erro/retry, vazio, resultados truncados (`truncated`/`limit`) e lista em texto. Selecionar módulo navega para `view=module&module=<key>`; selecionar outro nó navega para `view=explore&node=<key>` (preservando filtros de exploração quando já estava em `explore`) e fecha o diálogo. O foco fica preso ao diálogo enquanto aberto e retorna ao gatilho ao fechar.
 
 ## 5. Visões do modelo (F4b/F4c)

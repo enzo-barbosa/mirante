@@ -4,6 +4,7 @@ import com.mirante.model.ModelArtifact;
 import com.mirante.model.ModelDiagnostic;
 import com.mirante.model.ModelEdge;
 import com.mirante.model.ModelEvidence;
+import com.mirante.model.ModelFinding;
 import com.mirante.model.ModelFlow;
 import com.mirante.model.ModelFlowStep;
 import com.mirante.model.ModelNode;
@@ -31,9 +32,6 @@ public class ModelGraphWriter {
 
   public void write(UUID runId, ModelArtifact model) {
     if (runId == null || model == null) throw new IllegalArgumentException("run/model ausentes");
-    if (model.findings() != null && !model.findings().isEmpty()) {
-      throw new IllegalStateException("findings ainda não persistidos (F6)");
-    }
     Map<String, Long> evidenceIds = insertEvidence(runId, model.evidence());
     Map<String, Long> nodeIds = insertNodes(runId, model.nodes());
     updateParents(runId, model.nodes(), nodeIds);
@@ -41,7 +39,80 @@ public class ModelGraphWriter {
     Map<String, Long> edgeIds = insertEdges(runId, model.edges(), nodeIds);
     insertEdgeEvidence(model.edges(), edgeIds, evidenceIds);
     insertFlows(runId, model.flows(), nodeIds, edgeIds);
+    insertFindings(runId, model.findings(), evidenceIds);
     insertDiagnostics(runId, model.diagnostics());
+  }
+
+  private void insertFindings(
+      UUID runId, List<ModelFinding> findings, Map<String, Long> evidenceIds) {
+    if (findings == null) return;
+    for (ModelFinding finding : findings) {
+      Long findingId =
+          jdbc.sql(
+                  """
+                  INSERT INTO finding (run_id, finding_key, fingerprint, rule_id, rule_version,
+                    category, confidence, title, summary, assumptions, verification, recommendation,
+                    refutation, inputs)
+                  VALUES (:runId, :findingKey, :fingerprint, :ruleId, :ruleVersion,
+                    :category, :confidence, :title, :summary, CAST(:assumptions AS jsonb),
+                    CAST(:verification AS jsonb), CAST(:recommendation AS jsonb),
+                    CAST(:refutation AS jsonb), CAST(:inputs AS jsonb))
+                  RETURNING id
+                  """)
+              .param("runId", runId)
+              .param("findingKey", finding.key())
+              .param("fingerprint", finding.key())
+              .param("ruleId", finding.ruleId())
+              .param("ruleVersion", finding.ruleVersion())
+              .param("category", finding.category())
+              .param("confidence", finding.confidence())
+              .param("title", finding.title())
+              .param("summary", finding.summary())
+              .param("assumptions", json(finding.assumptions() == null ? List.of() : finding.assumptions()))
+              .param("verification", json(finding.verification() == null ? List.of() : finding.verification()))
+              .param("recommendation", json(finding.recommendation()))
+              .param("refutation", json(finding.refutation() == null ? List.of() : finding.refutation()))
+              .param("inputs", json(finding.inputs() == null ? Map.of() : finding.inputs()))
+              .query(Long.class)
+              .single();
+      insertAnchors(findingId, finding.anchors());
+      if (finding.evidenceIds() != null) {
+        for (String evidenceKey : finding.evidenceIds()) {
+          Long evidenceId = evidenceIds.get(evidenceKey);
+          if (evidenceId == null) {
+            throw new IllegalStateException("evidência de achado inexistente no modelo");
+          }
+          jdbc.sql("INSERT INTO finding_evidence (finding_id, evidence_id) VALUES (:findingId, :evidenceId)")
+              .param("findingId", findingId)
+              .param("evidenceId", evidenceId)
+              .update();
+        }
+      }
+    }
+  }
+
+  private void insertAnchors(long findingId, ModelFinding.Anchors anchors) {
+    if (anchors == null) return;
+    insertAnchorType(findingId, "node", anchors.nodeKeys());
+    insertAnchorType(findingId, "edge", anchors.edgeKeys());
+    insertAnchorType(findingId, "flow", anchors.flowKeys());
+  }
+
+  private void insertAnchorType(long findingId, String type, List<String> keys) {
+    if (keys == null) return;
+    int order = 0;
+    for (String key : keys) {
+      jdbc.sql(
+              """
+              INSERT INTO finding_anchor (finding_id, anchor_type, anchor_key, anchor_order)
+              VALUES (:findingId, :anchorType, :anchorKey, :anchorOrder)
+              """)
+          .param("findingId", findingId)
+          .param("anchorType", type)
+          .param("anchorKey", key)
+          .param("anchorOrder", order++)
+          .update();
+    }
   }
 
   private Map<String, Long> insertEvidence(UUID runId, List<ModelEvidence> evidence) {

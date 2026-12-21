@@ -36,7 +36,11 @@ class AnalysisPipelineServiceTest {
   private AnalysisPipelineService pipeline(
       ArtifactStorage storage, ModelPublicationService publication) {
     return new AnalysisPipelineService(
-        mapper, new ModelCorrelationService(new FlowBuilder()), storage, publication);
+        mapper,
+        new ModelCorrelationService(new FlowBuilder()),
+        storage,
+        publication,
+        new com.mirante.rules.RuleEngine());
   }
 
   private static String fixture() throws Exception {
