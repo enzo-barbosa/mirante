@@ -3,6 +3,7 @@ package com.mirante.api;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import com.mirante.model.ModelFinding;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
@@ -209,5 +210,5 @@ public final class ApiDtos {
       boolean truncated,
       List<SnippetLine> lines) {}
 
-  public record Findings(int total, List<Object> items) {}
+  public record Findings(int total, List<ModelFinding> items) {}
 }

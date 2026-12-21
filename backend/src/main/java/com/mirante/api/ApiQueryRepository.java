@@ -1,5 +1,6 @@
 package com.mirante.api;
 
+import com.mirante.model.ModelFinding;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -62,6 +63,24 @@ public class ApiQueryRepository {
       String builderVersion,
       boolean truncated,
       ApiDtos.NodeSummary entryNode) {}
+
+  private record FindingRow(
+      String findingKey,
+      String ruleId,
+      String ruleVersion,
+      String category,
+      String confidence,
+      String title,
+      String summary,
+      String assumptions,
+      String verification,
+      String recommendation,
+      String refutation,
+      String inputs) {}
+
+  private record AnchorRow(String findingKey, String anchorType, String anchorKey) {}
+
+  private record FindingEvidenceRow(String findingKey, String evidenceKey) {}
 
   private final JdbcClient jdbc;
   private final ObjectMapper objectMapper;
@@ -701,6 +720,170 @@ public class ApiQueryRepository {
                         rs.getString("note")))
             .list();
     return rows.stream().findFirst();
+  }
+
+  public List<ModelFinding> findings(UUID runId) {
+    List<FindingRow> rows =
+        jdbc.sql(
+                """
+                SELECT finding_key, rule_id, rule_version, category, confidence, title, summary,
+                  assumptions::text AS assumptions, verification::text AS verification,
+                  recommendation::text AS recommendation, refutation::text AS refutation,
+                  inputs::text AS inputs
+                FROM finding
+                WHERE run_id = :runId
+                ORDER BY rule_id, finding_key
+                """)
+            .param("runId", runId)
+            .query(
+                (rs, rowNum) ->
+                    new FindingRow(
+                        rs.getString("finding_key"),
+                        rs.getString("rule_id"),
+                        rs.getString("rule_version"),
+                        rs.getString("category"),
+                        rs.getString("confidence"),
+                        rs.getString("title"),
+                        rs.getString("summary"),
+                        rs.getString("assumptions"),
+                        rs.getString("verification"),
+                        rs.getString("recommendation"),
+                        rs.getString("refutation"),
+                        rs.getString("inputs")))
+            .list();
+    if (rows.isEmpty()) return List.of();
+    Map<String, List<String>> nodeAnchors = new TreeMap<>();
+    Map<String, List<String>> edgeAnchors = new TreeMap<>();
+    Map<String, List<String>> flowAnchors = new TreeMap<>();
+    List<AnchorRow> anchors =
+        jdbc.sql(
+                """
+                SELECT f.finding_key, a.anchor_type, a.anchor_key
+                FROM finding f
+                JOIN finding_anchor a ON a.finding_id = f.id
+                WHERE f.run_id = :runId
+                ORDER BY f.finding_key, a.anchor_type, a.anchor_order, a.anchor_key
+                """)
+            .param("runId", runId)
+            .query(
+                (rs, rowNum) ->
+                    new AnchorRow(
+                        rs.getString("finding_key"),
+                        rs.getString("anchor_type"),
+                        rs.getString("anchor_key")))
+            .list();
+    for (AnchorRow anchor : anchors) {
+      Map<String, List<String>> target =
+          switch (anchor.anchorType()) {
+            case "node" -> nodeAnchors;
+            case "edge" -> edgeAnchors;
+            case "flow" -> flowAnchors;
+            default -> null;
+          };
+      if (target != null) {
+        target.computeIfAbsent(anchor.findingKey(), ignored -> new ArrayList<>()).add(anchor.anchorKey());
+      }
+    }
+    Map<String, List<String>> evidenceIds = new TreeMap<>();
+    List<FindingEvidenceRow> links =
+        jdbc.sql(
+                """
+                SELECT f.finding_key, e.evidence_key
+                FROM finding f
+                JOIN finding_evidence fe ON fe.finding_id = f.id
+                JOIN evidence e ON e.id = fe.evidence_id
+                WHERE f.run_id = :runId
+                ORDER BY f.finding_key, e.evidence_key
+                """)
+            .param("runId", runId)
+            .query(
+                (rs, rowNum) ->
+                    new FindingEvidenceRow(rs.getString("finding_key"), rs.getString("evidence_key")))
+            .list();
+    for (FindingEvidenceRow link : links) {
+      evidenceIds.computeIfAbsent(link.findingKey(), ignored -> new ArrayList<>()).add(link.evidenceKey());
+    }
+    List<ModelFinding> result = new ArrayList<>();
+    for (FindingRow row : rows) {
+      result.add(
+          new ModelFinding(
+              row.findingKey(),
+              row.ruleId(),
+              row.ruleVersion(),
+              row.category(),
+              row.confidence(),
+              row.title(),
+              row.summary(),
+              new ModelFinding.Anchors(
+                  List.copyOf(nodeAnchors.getOrDefault(row.findingKey(), List.of())),
+                  List.copyOf(edgeAnchors.getOrDefault(row.findingKey(), List.of())),
+                  List.copyOf(flowAnchors.getOrDefault(row.findingKey(), List.of()))),
+              List.copyOf(evidenceIds.getOrDefault(row.findingKey(), List.of())),
+              parseStringList(row.assumptions()),
+              parseStringList(row.verification()),
+              parseRecommendation(row.recommendation()),
+              parseStringList(row.refutation()),
+              parseObject(row.inputs())));
+    }
+    return List.copyOf(result);
+  }
+
+  private List<String> parseStringList(String json) {
+    JsonNode node = parseJson(json);
+    if (node == null || !node.isArray()) return List.of();
+    List<String> values = new ArrayList<>();
+    for (JsonNode item : node) {
+      if (item.isString()) values.add(item.asString());
+    }
+    return List.copyOf(values);
+  }
+
+  private ModelFinding.Recommendation parseRecommendation(String json) {
+    JsonNode node = parseJson(json);
+    List<String> risks = new ArrayList<>();
+    JsonNode riskNode = node.path("risks");
+    if (riskNode.isArray()) {
+      for (JsonNode item : riskNode) {
+        if (item.isString()) risks.add(item.asString());
+      }
+    }
+    return new ModelFinding.Recommendation(
+        node.path("action").asString(""),
+        node.path("expectedBenefit").asString(""),
+        List.copyOf(risks));
+  }
+
+  private Map<String, Object> parseObject(String json) {
+    JsonNode node = parseJson(json);
+    if (node == null || !node.isObject()) return Map.of();
+    Object value = toJava(node);
+    if (!(value instanceof Map<?, ?> map)) return Map.of();
+    Map<String, Object> result = new TreeMap<>();
+    for (Map.Entry<?, ?> entry : map.entrySet()) {
+      result.put(String.valueOf(entry.getKey()), entry.getValue());
+    }
+    return result;
+  }
+
+  private Object toJava(JsonNode node) throws IllegalStateException {
+    if (node == null || node.isNull()) return null;
+    if (node.isObject()) {
+      Map<String, Object> map = new TreeMap<>();
+      for (Map.Entry<String, JsonNode> property : node.properties()) {
+        map.put(property.getKey(), toJava(property.getValue()));
+      }
+      return map;
+    }
+    if (node.isArray()) {
+      List<Object> list = new ArrayList<>();
+      for (JsonNode item : node) list.add(toJava(item));
+      return list;
+    }
+    if (node.isString()) return node.asString();
+    if (node.isBoolean()) return node.asBoolean();
+    if (node.isIntegralNumber()) return node.asLong();
+    if (node.isNumber()) return node.asDouble();
+    return node.asString();
   }
 
   public Optional<String> snapshotRoot(UUID runId) {
