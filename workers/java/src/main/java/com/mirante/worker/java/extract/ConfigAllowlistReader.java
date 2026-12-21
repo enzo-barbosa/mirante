@@ -3,6 +3,7 @@ package com.mirante.worker.java.extract;
 import com.mirante.worker.java.facts.DiagnosticFact;
 import com.mirante.worker.java.facts.Evidence;
 import com.mirante.worker.java.facts.FactCollector;
+import com.mirante.worker.java.facts.RuleFacts;
 import com.mirante.worker.java.facts.Span;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +28,11 @@ public final class ConfigAllowlistReader {
 
   public record ConfigValue(String key, String value, Evidence evidence) {}
 
+  public record ConfigSnapshot(
+      Map<String, ConfigValue> baseUrls, List<RuleFacts.ConfigFact> ruleConfig) {}
+
+  private static final String OPEN_IN_VIEW_KEY = "spring.jpa.open-in-view";
+
   private static final Pattern YAML_KEY_VALUE =
       Pattern.compile("^(\\s*)([A-Za-z0-9_.-]+)\\s*:(?:\\s+(.*)|\\s*)$");
   private static final Pattern PROPERTIES_KEY_VALUE =
@@ -35,7 +41,12 @@ public final class ConfigAllowlistReader {
   private ConfigAllowlistReader() {}
 
   public static Map<String, ConfigValue> read(Path root, FactCollector collector) {
+    return readSnapshot(root, collector).baseUrls();
+  }
+
+  public static ConfigSnapshot readSnapshot(Path root, FactCollector collector) {
     Map<String, ConfigValue> values = new TreeMap<>();
+    Map<String, RuleFacts.ConfigFact> ruleConfig = new TreeMap<>();
     Path dir = root.resolve("src/main/resources");
     if (Files.isSymbolicLink(dir)) {
       collector.addDiagnostic(
@@ -49,9 +60,11 @@ public final class ConfigAllowlistReader {
               null,
               null,
               null));
-      return values;
+      return new ConfigSnapshot(java.util.Collections.unmodifiableMap(new TreeMap<>(values)), List.copyOf(ruleConfig.values()));
     }
-    if (!Files.isDirectory(dir)) return values;
+    if (!Files.isDirectory(dir)) {
+      return new ConfigSnapshot(java.util.Collections.unmodifiableMap(new TreeMap<>(values)), List.copyOf(ruleConfig.values()));
+    }
     List<Path> files = new ArrayList<>();
     try (Stream<Path> stream = Files.list(dir)) {
       stream
@@ -91,7 +104,7 @@ public final class ConfigAllowlistReader {
               null,
               null,
               null));
-      return values;
+      return new ConfigSnapshot(java.util.Collections.unmodifiableMap(new TreeMap<>(values)), List.copyOf(ruleConfig.values()));
     }
     for (Path file : files) {
       String relative = Span.normalizeRelative(root, file);
@@ -134,10 +147,6 @@ public final class ConfigAllowlistReader {
           relative.endsWith(".properties") ? parseProperties(text) : parseYaml(text);
       String[] lines = text.split("\\R", -1);
       for (ConfigEntry entry : entries) {
-        if (!isAllowlistedKey(entry.key())) continue;
-        Optional<ExternalUrls.BaseUrl> parsed = ExternalUrls.parseConfigBase(entry.rawValue());
-        if (parsed.isEmpty()) continue;
-        String normalized = parsed.get().origin() + parsed.get().basePath();
         String lineText = entry.line() >= 1 && entry.line() <= lines.length ? lines[entry.line() - 1] : "";
         Evidence evidence =
             new Evidence(
@@ -148,10 +157,24 @@ public final class ConfigAllowlistReader {
                 Math.max(1, lineText.length()),
                 "config",
                 null);
-        values.put(entry.key(), new ConfigValue(entry.key(), normalized, evidence));
+        if (isAllowlistedKey(entry.key())) {
+          Optional<ExternalUrls.BaseUrl> parsed = ExternalUrls.parseConfigBase(entry.rawValue());
+          if (parsed.isEmpty()) continue;
+          String normalized = parsed.get().origin() + parsed.get().basePath();
+          values.put(entry.key(), new ConfigValue(entry.key(), normalized, evidence));
+          continue;
+        }
+        if (OPEN_IN_VIEW_KEY.equals(entry.key())) {
+          String raw = entry.rawValue().trim();
+          String lowered = raw.toLowerCase(Locale.ROOT);
+          if (!lowered.equals("true") && !lowered.equals("false")) continue;
+          ruleConfig.put(
+              OPEN_IN_VIEW_KEY,
+              new RuleFacts.ConfigFact(OPEN_IN_VIEW_KEY, lowered, evidence));
+        }
       }
     }
-    return values;
+    return new ConfigSnapshot(java.util.Collections.unmodifiableMap(new TreeMap<>(values)), List.copyOf(ruleConfig.values()));
   }
 
   private record ConfigEntry(String key, String rawValue, int line) {}

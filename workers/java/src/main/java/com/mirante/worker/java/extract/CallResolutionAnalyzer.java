@@ -30,6 +30,7 @@ import com.mirante.worker.java.facts.Evidence;
 import com.mirante.worker.java.facts.FactCollector;
 import com.mirante.worker.java.facts.KeyFactory;
 import com.mirante.worker.java.facts.NodeFact;
+import com.mirante.worker.java.facts.RuleFacts;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -161,6 +162,8 @@ final class CallResolutionAnalyzer {
   private final Map<String, RepositoryInfo> repositories = new TreeMap<>();
   private final Set<String> reportedMissingTables = new TreeSet<>();
   private final Map<String, ClientBase> clientBases = new TreeMap<>();
+  private final Map<String, Integer> callSiteOrderCounters = new TreeMap<>();
+  private final IdentityHashMap<Node, Integer> callSiteOrders = new IdentityHashMap<>();
 
   private CallResolutionAnalyzer(
       ProjectModel model,
@@ -261,15 +264,66 @@ final class CallResolutionAnalyzer {
       TypeIndex.TypeInfo repoType = repoTypeOpt.get();
       for (BodyDeclaration<?> member : repoType.declaration().getMembers()) {
         if (!(member instanceof MethodDeclaration method)) continue;
+        Optional<ProjectModel.FunctionEntry> functionOpt = model.functionByAst(method);
+        if (functionOpt.isEmpty()) continue;
         Optional<AnnotationExpr> queryAnnotation =
             AnnotationSupport.find(method.getAnnotations(), "Query");
         boolean derived = derivedQueryName(method.getNameAsString());
+        emitRepositoryQueryFact(repoType, functionOpt.get(), method, queryAnnotation);
         if (queryAnnotation.isEmpty() && !derived) continue;
-        Optional<ProjectModel.FunctionEntry> functionOpt = model.functionByAst(method);
-        if (functionOpt.isEmpty()) continue;
         emitRepositoryQuery(repo, repoType, functionOpt.get(), method, queryAnnotation, derived);
       }
     }
+  }
+
+  private static final List<String> PAGINATION_ORDER =
+      List.of("pageable", "sort", "page", "slice", "limit", "first", "top");
+
+  private void emitRepositoryQueryFact(
+      TypeIndex.TypeInfo repoType,
+      ProjectModel.FunctionEntry function,
+      MethodDeclaration method,
+      Optional<AnnotationExpr> queryAnnotation) {
+    TreeSet<String> found = new TreeSet<>();
+    for (Parameter parameter : method.getParameters()) {
+      String simple = JavaAstSupport.simpleTypeName(parameter.getType());
+      switch (simple) {
+        case "Pageable", "PageRequest" -> found.add("pageable");
+        case "Sort" -> found.add("sort");
+        case "Limit" -> found.add("limit");
+        default -> {
+          // não é parâmetro de paginação/ordenação
+        }
+      }
+    }
+    String returnSimple = JavaAstSupport.simpleTypeName(method.getType());
+    if (returnSimple.equals("Page")) found.add("page");
+    if (returnSimple.equals("Slice")) found.add("slice");
+    String name = method.getNameAsString();
+    if (name.contains("Top")) found.add("top");
+    if (name.contains("First")) found.add("first");
+    boolean joinFetch = false;
+    if (queryAnnotation.isPresent()) {
+      AnnotationSupport.LiteralStrings literals =
+          AnnotationSupport.literalStrings(queryAnnotation.get(), "value");
+      for (String value : literals.values()) {
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if (lower.matches("(?s).*\\bjoin\\s+fetch\\b.*")) joinFetch = true;
+        if (lower.matches("(?s).*\\blimit\\b.*")) found.add("limit");
+        if (lower.matches("(?s).*\\bfetch\\s+first\\b.*")) found.add("first");
+        if (lower.matches("(?s).*\\btop\\s+\\d+\\b.*")) found.add("top");
+      }
+    }
+    List<String> paginationKinds =
+        PAGINATION_ORDER.stream().filter(found::contains).toList();
+    boolean entityGraph = AnnotationSupport.has(method.getAnnotations(), "EntityGraph");
+    collector.addRuleRepositoryQuery(
+        new RuleFacts.RepositoryQueryFact(
+            function.key(),
+            paginationKinds,
+            joinFetch,
+            entityGraph,
+            SourceEvidence.at(repoType.relativePath(), method)));
   }
 
   private void emitRepositoryQuery(
@@ -577,7 +631,7 @@ final class CallResolutionAnalyzer {
       tracker.increment(CoverageTracker.CALL_SITES);
       tracker.increment(CoverageTracker.CALLS_RESOLVED);
       countProjectResolved();
-      addCallsEdge(caller, direct.get(), "resolved", null, null, null, evidence);
+      addCallsEdge(caller, call, direct.get(), "resolved", null, null, null, evidence);
       return;
     }
 
@@ -604,6 +658,7 @@ final class CallResolutionAnalyzer {
         countProjectInferred(CoverageTracker.SPRING_DATA_CRUD);
         addCallsEdge(
             caller,
+            call,
             crud.get(),
             "inferred",
             "high",
@@ -621,6 +676,7 @@ final class CallResolutionAnalyzer {
         countProjectInferred(CoverageTracker.RECORD_ACCESSOR);
         addCallsEdge(
             caller,
+            call,
             recordAccessor.get(),
             "inferred",
             "high",
@@ -635,6 +691,7 @@ final class CallResolutionAnalyzer {
         countProjectInferred(CoverageTracker.LOMBOK_ACCESSOR);
         addCallsEdge(
             caller,
+            call,
             accessor.get(),
             "inferred",
             "high",
@@ -673,7 +730,7 @@ final class CallResolutionAnalyzer {
       tracker.increment(CoverageTracker.CALL_SITES);
       tracker.increment(CoverageTracker.CALLS_RESOLVED);
       countProjectResolved();
-      addCallsEdge(caller, direct.get(), "resolved", null, null, null, evidence);
+      addCallsEdge(caller, creation, direct.get(), "resolved", null, null, null, evidence);
       return;
     }
     List<ProjectModel.FunctionEntry> candidates = new ArrayList<>();
@@ -692,6 +749,7 @@ final class CallResolutionAnalyzer {
     emitUnresolved(
         callerType,
         caller,
+        creation,
         evidence,
         "new " + simple,
         new String[] {reason, "new " + simple + "/" + creation.getArguments().size(), identity},
@@ -702,6 +760,7 @@ final class CallResolutionAnalyzer {
 
   private void addCallsEdge(
       ProjectModel.FunctionEntry caller,
+      Node location,
       ProjectModel.FunctionEntry target,
       String derivation,
       String confidence,
@@ -725,6 +784,52 @@ final class CallResolutionAnalyzer {
             heuristicVersion,
             attributes,
             List.of(evidence)));
+    recordRuleCallSite(
+        caller,
+        location,
+        evidence.path(),
+        target.key(),
+        "calls",
+        derivation,
+        confidence,
+        heuristicId,
+        heuristicVersion);
+  }
+
+  private int callSiteOrder(ProjectModel.FunctionEntry caller, Node location) {
+    Integer existing = callSiteOrders.get(location);
+    if (existing != null) return existing;
+    int order = callSiteOrderCounters.getOrDefault(caller.key(), 0);
+    callSiteOrderCounters.put(caller.key(), order + 1);
+    callSiteOrders.put(location, order);
+    return order;
+  }
+
+  private void recordRuleCallSite(
+      ProjectModel.FunctionEntry caller,
+      Node location,
+      String relativePath,
+      String targetKey,
+      String edgeKind,
+      String derivation,
+      String confidence,
+      String heuristicId,
+      String heuristicVersion) {
+    if (location == null) return;
+    int order = callSiteOrder(caller, location);
+    collector.addRuleCallSite(
+        RuleFactSupport.callSiteFact(
+            caller,
+            relativePath,
+            location,
+            targetKey,
+            edgeKind,
+            derivation,
+            confidence,
+            heuristicId,
+            heuristicVersion,
+            order,
+            collector));
   }
 
   private String dispatchFor(ProjectModel.FunctionEntry target) {
@@ -748,6 +853,7 @@ final class CallResolutionAnalyzer {
     if (candidates.size() == 1) {
       addCallsEdge(
           caller,
+          location,
           candidates.get(0),
           "inferred",
           "medium",
@@ -760,6 +866,7 @@ final class CallResolutionAnalyzer {
     for (ProjectModel.FunctionEntry candidate : candidates) {
       addCallsEdge(
           caller,
+          location,
           candidate,
           "inferred",
           "low",
@@ -807,6 +914,7 @@ final class CallResolutionAnalyzer {
     emitUnresolved(
         callerType,
         caller,
+        call,
         evidence,
         call.getNameAsString(),
         new String[] {reason, hint, identity},
@@ -816,6 +924,7 @@ final class CallResolutionAnalyzer {
   private void emitUnresolved(
       TypeIndex.TypeInfo callerType,
       ProjectModel.FunctionEntry caller,
+      Node location,
       Evidence evidence,
       String name,
       String[] reasonHintIdentity,
@@ -850,6 +959,16 @@ final class CallResolutionAnalyzer {
             null,
             attributes,
             List.of(evidence)));
+    recordRuleCallSite(
+        caller,
+        location,
+        evidence.path(),
+        key,
+        "calls",
+        "direct",
+        null,
+        null,
+        null);
     tracker.increment(CoverageTracker.CALL_SITES);
     tracker.increment(CoverageTracker.CALLS_UNRESOLVED);
     tracker.increment("calls_unresolved_by_reason." + reason);
@@ -1200,6 +1319,15 @@ final class CallResolutionAnalyzer {
             "high",
             SourceEvidence.at(repo.relativePath(), repo.location()));
     if (created) {
+      if (spec.kind().equals("reads")) {
+        collector.addRuleRepositoryQuery(
+            new RuleFacts.RepositoryQueryFact(
+                entry.key(),
+                List.of(),
+                false,
+                false,
+                SourceEvidence.at(repo.relativePath(), repo.location())));
+      }
       Optional<String> table = tableFor(repo, repoType.get());
       if (table.isPresent()) {
         addDataAccess(
@@ -1523,6 +1651,16 @@ final class CallResolutionAnalyzer {
               "1",
               attributes,
               allEvidence));
+      recordRuleCallSite(
+          caller,
+          call,
+          evidence.path(),
+          serviceKey,
+          "calls_external",
+          "inferred",
+          "medium",
+          CoverageTracker.HTTP_CLIENT_PATTERN,
+          "1");
       tracker.increment(CoverageTracker.CALL_SITES);
       tracker.increment(CoverageTracker.EXTERNAL_CALLS);
       tracker.increment("calls_by_heuristic." + CoverageTracker.HTTP_CLIENT_PATTERN);
@@ -1572,6 +1710,16 @@ final class CallResolutionAnalyzer {
             null,
             attributes,
             List.of(evidence)));
+    recordRuleCallSite(
+        caller,
+        call,
+        evidence.path(),
+        unresolvedKey,
+        "calls_external",
+        "direct",
+        null,
+        null,
+        null);
     Map<String, Object> details = new TreeMap<>();
     details.put("client", outcome.client());
     details.put("httpMethod", outcome.httpMethod());

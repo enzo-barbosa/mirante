@@ -85,6 +85,60 @@ class ConfigAndExternalUrlsTest {
     }
   }
 
+
+  @Test
+  void readsOnlyBooleanOpenInViewAndNeverOtherConfigOrSecrets() throws IOException {
+    Path root = Files.createDirectory(tempDir.resolve("open-view-root"));
+    Path resources = Files.createDirectories(root.resolve("src/main/resources"));
+    Files.writeString(
+        resources.resolve("application.yml"),
+        """
+        spring:
+          jpa:
+            open-in-view: "TRUE"
+          datasource:
+            password: open-view-secret
+        payments:
+          base-url: https://payments.example.com/api
+          api-key: open-view-api-key
+        other:
+          feature: enabled-secret
+        """);
+    FactCollector collector = new FactCollector();
+
+    ConfigAllowlistReader.ConfigSnapshot snapshot =
+        ConfigAllowlistReader.readSnapshot(root, collector);
+
+    assertThat(collector.diagnostics()).isEmpty();
+    assertThat(snapshot.baseUrls()).containsOnlyKeys("payments.base-url");
+    assertThat(snapshot.ruleConfig()).hasSize(1);
+    assertThat(snapshot.ruleConfig().get(0).key()).isEqualTo("spring.jpa.open-in-view");
+    assertThat(snapshot.ruleConfig().get(0).value()).isEqualTo("true");
+    assertThat(snapshot.ruleConfig().get(0).evidence().sourceType()).isEqualTo("config");
+    assertThat(snapshot.ruleConfig().get(0).evidence().path())
+        .isEqualTo("src/main/resources/application.yml");
+    assertThat(snapshot.toString())
+        .doesNotContain("open-view-secret", "open-view-api-key", "enabled-secret");
+
+    Path falseRoot = Files.createDirectory(tempDir.resolve("open-view-false"));
+    Path falseResources = Files.createDirectories(falseRoot.resolve("src/main/resources"));
+    Files.writeString(
+        falseResources.resolve("application-dev.properties"),
+        "spring.jpa.open-in-view=false\nspring.jpa.open-in-view=maybe\n");
+    ConfigAllowlistReader.ConfigSnapshot falseSnapshot =
+        ConfigAllowlistReader.readSnapshot(falseRoot, new FactCollector());
+    assertThat(falseSnapshot.ruleConfig()).hasSize(1);
+    assertThat(falseSnapshot.ruleConfig().get(0).value()).isEqualTo("false");
+
+    Path dynamicRoot = Files.createDirectory(tempDir.resolve("open-view-dynamic"));
+    Path dynamicResources = Files.createDirectories(dynamicRoot.resolve("src/main/resources"));
+    Files.writeString(
+        dynamicResources.resolve("application.yml"),
+        "spring:\n  jpa:\n    open-in-view: ${OPEN_IN_VIEW}\n");
+    assertThat(ConfigAllowlistReader.readSnapshot(dynamicRoot, new FactCollector()).ruleConfig())
+        .isEmpty();
+  }
+
   @Test
   void normalizesConfigAndLiteralUrlsAndRejectsUnsafeShapes() {
     assertThat(ConfigAllowlistReader.isAllowlistedKey("payments.base-url")).isTrue();
