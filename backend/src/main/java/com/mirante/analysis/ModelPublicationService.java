@@ -13,6 +13,7 @@ import com.mirante.persistence.repository.AnalysisArtifactRepository;
 import com.mirante.persistence.repository.AnalysisRunRepository;
 import com.mirante.persistence.repository.CoverageRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -77,6 +78,19 @@ public class ModelPublicationService {
       ModelArtifact model,
       ArtifactStorage.StoredArtifact artifact,
       Map<String, Object> versions) {
+    return publish(runId, model, List.of(artifact), versions);
+  }
+
+  /** Publica o modelo e todos os artefatos de fatos na mesma transação (rollback atômico). */
+  public String publish(
+      UUID runId,
+      ModelArtifact model,
+      List<ArtifactStorage.StoredArtifact> artifacts,
+      Map<String, Object> versions) {
+    if (artifacts == null || artifacts.isEmpty()) {
+      markFailed(runId, "PUBLICATION_FAILED", "Falha ao publicar o modelo");
+      return "PUBLICATION_FAILED";
+    }
     try {
       publishTx.executeWithoutResult(
           status -> {
@@ -89,18 +103,20 @@ public class ModelPublicationService {
             }
             graphWriter.write(runId, model);
             Instant now = Instant.now();
-            artifactRepository.save(
-                new AnalysisArtifact(
-                    UUID.randomUUID(),
-                    runId,
-                    artifact.kind(),
-                    artifact.producerId(),
-                    artifact.producerVersion(),
-                    artifact.schemaVersion(),
-                    artifact.relPath(),
-                    artifact.sha256(),
-                    artifact.sizeBytes(),
-                    now));
+            for (ArtifactStorage.StoredArtifact artifact : artifacts) {
+              artifactRepository.save(
+                  new AnalysisArtifact(
+                      UUID.randomUUID(),
+                      runId,
+                      artifact.kind(),
+                      artifact.producerId(),
+                      artifact.producerVersion(),
+                      artifact.schemaVersion(),
+                      artifact.relPath(),
+                      artifact.sha256(),
+                      artifact.sizeBytes(),
+                      now));
+            }
             ModelCoverage coverage = model.coverage();
             Map<String, Integer> metrics =
                 coverage == null || coverage.metrics() == null ? Map.of() : coverage.metrics();

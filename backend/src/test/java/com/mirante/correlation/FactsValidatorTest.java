@@ -23,9 +23,73 @@ class FactsValidatorTest {
   }
 
   @Test
+  void acceptsTypescriptFixtureAndRejectsInvalidHttpCalls() throws Exception {
+    FactsArtifact ts = load("frontend-fixture.json");
+    FactsValidator.validate(ts);
+    assertThat(ts.httpCalls()).hasSize(5);
+
+    FactsArtifact.HttpCall first = ts.httpCalls().get(0);
+    assertInvalid(
+        withHttpCalls(
+            ts,
+            List.of(
+                new FactsArtifact.HttpCall(
+                    "function:ts:missing#call",
+                    first.httpMethod(),
+                    first.url(),
+                    first.urlKind(),
+                    first.rawExpression(),
+                    first.evidence()))));
+    assertInvalid(
+        withHttpCalls(
+            ts,
+            List.of(
+                new FactsArtifact.HttpCall(
+                    first.callerKey(),
+                    "TRACE",
+                    first.url(),
+                    first.urlKind(),
+                    first.rawExpression(),
+                    first.evidence()))));
+    assertInvalid(
+        withHttpCalls(
+            ts,
+            List.of(
+                new FactsArtifact.HttpCall(
+                    first.callerKey(),
+                    first.httpMethod(),
+                    " ",
+                    first.urlKind(),
+                    first.rawExpression(),
+                    first.evidence()))));
+    assertInvalid(
+        withHttpCalls(
+            ts,
+            List.of(
+                new FactsArtifact.HttpCall(
+                    first.callerKey(),
+                    first.httpMethod(),
+                    first.url(),
+                    "regex",
+                    first.rawExpression(),
+                    first.evidence()))));
+    assertInvalid(
+        withHttpCalls(
+            ts,
+            List.of(
+                new FactsArtifact.HttpCall(
+                    first.callerKey(),
+                    first.httpMethod(),
+                    first.url(),
+                    first.urlKind(),
+                    first.rawExpression(),
+                    List.of()))));
+  }
+
+  @Test
   void rejectsInvalidVersionLanguageHttpCallsAndCoverage() {
     assertInvalid(new FactsArtifact("v1", valid.workerId(), valid.workerVersion(), valid.language(), valid.nodes(), valid.edges(), valid.httpCalls(), valid.diagnostics(), valid.coverage()));
-    assertInvalid(new FactsArtifact("v0", valid.workerId(), valid.workerVersion(), "typescript", valid.nodes(), valid.edges(), valid.httpCalls(), valid.diagnostics(), valid.coverage()));
+    assertInvalid(new FactsArtifact("v0", valid.workerId(), valid.workerVersion(), "python", valid.nodes(), valid.edges(), valid.httpCalls(), valid.diagnostics(), valid.coverage()));
     assertInvalid(new FactsArtifact("v0", valid.workerId(), valid.workerVersion(), "java", valid.nodes(), valid.edges(), List.of(new FactsArtifact.HttpCall("caller", "GET", "/x", "literal", null, valid.nodes().get(0).evidence())), valid.diagnostics(), valid.coverage()));
     assertInvalid(new FactsArtifact("v0", valid.workerId(), valid.workerVersion(), "java", valid.nodes(), valid.edges(), valid.httpCalls(), valid.diagnostics(), new FactsArtifact.Coverage(Map.of("call_sites", -1))));
     assertInvalid(new FactsArtifact("v0", valid.workerId(), valid.workerVersion(), "java", valid.nodes(), valid.edges(), valid.httpCalls(), valid.diagnostics(), new FactsArtifact.Coverage(null)));
@@ -94,6 +158,19 @@ class FactsValidatorTest {
     return new FactsArtifact(valid.factsVersion(), valid.workerId(), valid.workerVersion(), valid.language(), valid.nodes(), valid.edges(), valid.httpCalls(), diagnostics, valid.coverage());
   }
 
+  private static FactsArtifact withHttpCalls(FactsArtifact facts, List<FactsArtifact.HttpCall> calls) {
+    return new FactsArtifact(
+        facts.factsVersion(),
+        facts.workerId(),
+        facts.workerVersion(),
+        facts.language(),
+        facts.nodes(),
+        facts.edges(),
+        calls,
+        facts.diagnostics(),
+        facts.coverage());
+  }
+
   private static FactsArtifact.Node withEvidence(FactsArtifact.Node node, List<FactsArtifact.Evidence> evidence) {
     return new FactsArtifact.Node(node.key(), node.kind(), node.name(), node.qualifiedName(), node.language(), node.moduleKey(), node.parentKey(), node.derivation(), node.confidence(), node.metadata(), evidence);
   }
@@ -117,9 +194,13 @@ class FactsValidatorTest {
   }
 
   private static FactsArtifact load() {
+    return load("backend-fixture.json");
+  }
+
+  private static FactsArtifact load(String filename) {
     try {
       return MAPPER.readValue(
-          Files.readString(Path.of("src/test/resources/fixtures/facts/backend-fixture.json")),
+          Files.readString(Path.of("src/test/resources/fixtures/facts", filename)),
           FactsArtifact.class);
     } catch (Exception e) {
       throw new IllegalStateException(e);

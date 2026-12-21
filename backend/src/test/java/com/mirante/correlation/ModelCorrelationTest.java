@@ -99,7 +99,11 @@ class ModelCorrelationTest {
         .containsEntry("model.unresolved_nodes", 1)
         .containsEntry("model.findings", 0)
         .containsEntry("model.diagnostics", 0)
-        .containsEntry("correlation.interface_dispatch_edges", 1);
+        .containsEntry("correlation.interface_dispatch_edges", 1)
+        .containsEntry("correlation.http_calls", 0)
+        .containsEntry("correlation.http_calls_linked", 0)
+        .containsEntry("correlation.http_calls_ambiguous", 0)
+        .containsEntry("correlation.http_calls_unlinked", 0);
   }
 
   @Test
@@ -131,7 +135,7 @@ class ModelCorrelationTest {
     ModelArtifact model = correlateFixture();
     ModelFlow flow = model.flows().get(0);
     assertThat(flow.scope()).isEqualTo("backend");
-    assertThat(flow.builderVersion()).isEqualTo("1");
+    assertThat(flow.builderVersion()).isEqualTo("2");
     assertThat(flow.entryNodeKey()).isEqualTo("endpoint:http:POST:/api/orders");
     assertThat(flow.truncated()).isFalse();
     assertThat(flow.key()).startsWith("flow:backend:");
@@ -204,6 +208,233 @@ class ModelCorrelationTest {
   }
 
   @Test
+  void correlatesMultiFactsWithFrontendLayersHttpBindingDiagnosticsAndE2eFlows() throws Exception {
+    FactsArtifact backend = loadFacts("backend-multi-fixture.json");
+    FactsArtifact frontend = loadFacts("frontend-fixture.json");
+    assertThat(
+            SchemaCheck.facts()
+                .validate(
+                    MAPPER.readTree(
+                        Files.readString(
+                            Path.of(
+                                "src/test/resources/fixtures/facts/backend-multi-fixture.json")))))
+        .isEmpty();
+    assertThat(
+            SchemaCheck.facts()
+                .validate(
+                    MAPPER.readTree(
+                        Files.readString(
+                            Path.of(
+                                "src/test/resources/fixtures/facts/frontend-fixture.json")))))
+        .isEmpty();
+
+    ModelArtifact model = service.correlate(List.of(frontend, backend));
+    ModelArtifact reversed = service.correlate(List.of(backend, frontend));
+    assertThat(MAPPER.writeValueAsString(reversed)).isEqualTo(MAPPER.writeValueAsString(model));
+    assertThat(
+            SchemaCheck.model()
+                .validate(MAPPER.readTree(MAPPER.writeValueAsString(model))))
+        .isEmpty();
+
+    Map<String, ModelNode> nodes = new TreeMap<>();
+    for (ModelNode node : model.nodes()) nodes.put(node.key(), node);
+    String frontendModule = "module:frontend:shop-web";
+    String orderCard = "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard";
+    String button = "ui_component:ts:frontend/src/components/Button.tsx#Button";
+    String useOrders = "function:ts:frontend/src/hooks/useOrders.ts#useOrders";
+    String formatLabel = "function:ts:frontend/src/lib/format.ts#formatLabel";
+    List<String> frontendEvidenceProducers =
+        model.evidence().stream()
+            .filter(e -> "ts-analyzer".equals(e.producerId()))
+            .map(e -> e.producerVersion())
+            .distinct()
+            .toList();
+    assertThat(frontendEvidenceProducers).containsExactly("0.1.0");
+    assertThat(nodes.get(frontendModule).layer()).isEqualTo("frontend.module");
+    assertThat(nodes.get(orderCard).layer()).isEqualTo("frontend.ui");
+    assertThat(nodes.get(button).layer()).isEqualTo("frontend.ui");
+    assertThat(nodes.get(useOrders).layer()).isEqualTo("frontend.hook");
+    assertThat(nodes.get(formatLabel).layer()).isEqualTo("frontend.other");
+
+    ModelEdge renders =
+        model.edges().stream()
+            .filter(edge -> "renders".equals(edge.kind()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(renders.fromKey()).isEqualTo(orderCard);
+    assertThat(renders.toKey()).isEqualTo(button);
+    assertThat(renders.derivation()).isEqualTo("resolved");
+
+    List<ModelEdge> httpEdges =
+        model.edges().stream().filter(edge -> "http_calls".equals(edge.kind())).toList();
+    assertThat(httpEdges).hasSize(6);
+    assertThat(httpEdges).allSatisfy(edge -> assertThat(edge.key()).startsWith("edge:http_calls:"));
+    assertThat(httpEdges)
+        .allSatisfy(
+            edge -> {
+              assertThat(edge.evidenceIds()).isNotEmpty().isSorted();
+              assertThat(edge.attributes())
+                  .containsKeys("httpMethod", "urlTemplate", "urlKind", "matchKind");
+            });
+
+    ModelEdge literal =
+        httpEdge(httpEdges, useOrders, "endpoint:http:POST:/api/orders", "POST /api/orders");
+    assertThat(literal.derivation()).isEqualTo("inferred");
+    assertThat(literal.confidence()).isEqualTo("high");
+    assertThat(literal.heuristicId()).isEqualTo("http-call-binding");
+    assertThat(literal.heuristicVersion()).isEqualTo("1");
+    assertThat(literal.attributes())
+        .containsEntry("httpMethod", "POST")
+        .containsEntry("urlTemplate", "/api/orders")
+        .containsEntry("urlKind", "literal")
+        .containsEntry("matchKind", "literal");
+
+    ModelEdge template =
+        httpEdge(
+            httpEdges,
+            orderCard,
+            "endpoint:http:GET:/api/orders/{id}",
+            "GET /api/orders/{}");
+    assertThat(template.derivation()).isEqualTo("inferred");
+    assertThat(template.confidence()).isEqualTo("medium");
+    assertThat(template.attributes()).containsEntry("matchKind", "template");
+
+    ModelEdge ambiguousGet =
+        httpEdge(
+            httpEdges, orderCard, "endpoint:http:GET:/api/orders", "REQUEST /api/orders");
+    ModelEdge ambiguousPost =
+        httpEdge(
+            httpEdges, orderCard, "endpoint:http:POST:/api/orders", "REQUEST /api/orders");
+    assertThat(ambiguousGet.derivation()).isEqualTo("inferred");
+    assertThat(ambiguousGet.confidence()).isEqualTo("low");
+    assertThat(ambiguousGet.attributes())
+        .containsEntry("httpMethod", "REQUEST")
+        .containsEntry("matchKind", "ambiguous");
+    assertThat(ambiguousPost.derivation()).isEqualTo("inferred");
+    assertThat(ambiguousPost.confidence()).isEqualTo("low");
+    assertThat(ambiguousPost.attributes()).containsEntry("matchKind", "ambiguous");
+
+    ModelNode unresolvedMissing =
+        nodes.values().stream()
+            .filter(node -> "unresolved".equals(node.kind()))
+            .filter(node -> "GET /api/missing".equals(node.metadata().get("hint")))
+            .findFirst()
+            .orElseThrow();
+    ModelNode unresolvedDynamic =
+        nodes.values().stream()
+            .filter(node -> "unresolved".equals(node.kind()))
+            .filter(node -> "GET <dynamic>".equals(node.metadata().get("hint")))
+            .findFirst()
+            .orElseThrow();
+    assertThat(unresolvedMissing.key()).startsWith("unresolved:http:symbol_not_found:");
+    assertThat(unresolvedMissing.layer()).isEqualTo("unresolved");
+    assertThat(unresolvedMissing.language()).isEqualTo("typescript");
+    assertThat(unresolvedMissing.metadata())
+        .containsEntry("reason", "symbol_not_found")
+        .containsEntry("expectedKind", "endpoint");
+    assertThat(unresolvedMissing.evidenceIds()).isNotEmpty().isSorted();
+    assertThat(unresolvedDynamic.key()).startsWith("unresolved:http:dynamic:");
+    assertThat(unresolvedDynamic.metadata()).containsEntry("reason", "dynamic");
+    ModelEdge missingEdge =
+        httpEdge(httpEdges, orderCard, unresolvedMissing.key(), "GET /api/missing");
+    assertThat(missingEdge.derivation()).isEqualTo("direct");
+    assertThat(missingEdge.confidence()).isNull();
+    assertThat(missingEdge.attributes()).containsEntry("matchKind", "unlinked");
+    ModelEdge dynamicEdge =
+        httpEdge(httpEdges, orderCard, unresolvedDynamic.key(), "GET <dynamic>");
+    assertThat(dynamicEdge.derivation()).isEqualTo("direct");
+    assertThat(dynamicEdge.attributes())
+        .containsEntry("urlTemplate", "<dynamic>")
+        .containsEntry("urlKind", "dynamic")
+        .containsEntry("matchKind", "unlinked");
+
+    List<String> diagnosticCodes = model.diagnostics().stream().map(d -> d.code()).toList();
+    assertThat(diagnosticCodes)
+        .contains("HTTP_CALL_DYNAMIC_URL", "HTTP_CALL_AMBIGUOUS", "HTTP_CALL_UNLINKED");
+    assertThat(model.diagnostics())
+        .filteredOn(d -> "correlator".equals(d.producerId()))
+        .hasSize(3)
+        .allSatisfy(
+            d -> {
+              assertThat(d.producerVersion()).isEqualTo("2");
+              assertThat(d.path()).startsWith("frontend/");
+              assertThat(d.startLine()).isNotNull();
+            });
+    assertThat(model.diagnostics())
+        .filteredOn(d -> "HTTP_CALL_UNLINKED".equals(d.code()))
+        .hasSize(2);
+    assertThat(model.diagnostics())
+        .filteredOn(d -> "HTTP_CALL_AMBIGUOUS".equals(d.code()))
+        .hasSize(1);
+    assertThat(model.diagnostics())
+        .anySatisfy(
+            d -> {
+              assertThat(d.code()).isEqualTo("HTTP_CALL_DYNAMIC_URL");
+              assertThat(d.producerId()).isEqualTo("ts-analyzer");
+              assertThat(d.producerVersion()).isEqualTo("0.1.0");
+            });
+    assertThat(model.coverage().metrics())
+        .containsEntry("worker.java.call_sites", 4)
+        .containsEntry("worker.typescript.http_calls", 5)
+        .containsEntry("worker.typescript.ui_components", 2)
+        .containsEntry("correlation.http_calls", 5)
+        .containsEntry("correlation.http_calls_linked", 2)
+        .containsEntry("correlation.http_calls_ambiguous", 1)
+        .containsEntry("correlation.http_calls_unlinked", 2)
+        .containsEntry("model.edges.http_calls", 6)
+        .containsEntry("model.edges.renders", 1)
+        .containsEntry("model.nodes.unresolved", 3)
+        .containsEntry("model.unresolved_nodes", 3);
+
+    List<ModelFlow> backendFlows =
+        model.flows().stream().filter(flow -> "backend".equals(flow.scope())).toList();
+    List<ModelFlow> e2eFlows =
+        model.flows().stream().filter(flow -> "e2e".equals(flow.scope())).toList();
+    assertThat(backendFlows).hasSize(3);
+    assertThat(e2eFlows).hasSize(2);
+    assertThat(model.flows())
+        .allSatisfy(flow -> assertThat(flow.builderVersion()).isEqualTo("2"));
+    ModelFlow orderCardFlow =
+        e2eFlows.stream()
+            .filter(flow -> orderCard.equals(flow.entryNodeKey()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(orderCardFlow.key()).startsWith("flow:e2e:").hasSize("flow:e2e:".length() + 24);
+    assertThat(orderCardFlow.steps().get(0).nodeKey()).isEqualTo(orderCard);
+    assertThat(orderCardFlow.steps().get(0).parentStepKey()).isNull();
+    assertThat(orderCardFlow.steps().get(0).viaEdgeKey()).isNull();
+    assertThat(orderCardFlow.steps())
+        .extracting(ModelFlowStep::nodeKey)
+        .contains(
+            unresolvedMissing.key(),
+            unresolvedDynamic.key(),
+            "endpoint:http:GET:/api/orders",
+            "endpoint:http:GET:/api/orders/{id}",
+            "endpoint:http:POST:/api/orders");
+    assertThat(
+            orderCardFlow.steps().stream()
+                .filter(
+                    step ->
+                        unresolvedMissing.key().equals(step.nodeKey())
+                            || unresolvedDynamic.key().equals(step.nodeKey()))
+                .toList())
+        .allSatisfy(
+            step -> {
+              assertThat(step.isPrimary()).isFalse();
+              assertThat(step.cycleTargetStepKey()).isNull();
+            });
+    ModelFlow hookFlow =
+        e2eFlows.stream()
+            .filter(flow -> useOrders.equals(flow.entryNodeKey()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(hookFlow.steps().get(0).nodeKey()).isEqualTo(useOrders);
+    assertThat(hookFlow.steps().get(1).nodeKey()).isEqualTo("endpoint:http:POST:/api/orders");
+    assertThat(hookFlow.steps().get(1).isPrimary()).isTrue();
+    assertThat(hookFlow.truncated()).isFalse();
+  }
+
+  @Test
   void goldenModelMatchesVersionedFixture() throws Exception {
     ModelArtifact model = correlateFixture();
     String actual = MAPPER.writeValueAsString(model);
@@ -212,13 +443,42 @@ class ModelCorrelationTest {
     assertThat(MAPPER.readTree(actual)).isEqualTo(MAPPER.readTree(golden));
   }
 
+  @Test
+  void multiStackGoldenMatchesVersionedFixture() throws Exception {
+    ModelArtifact model =
+        service.correlate(
+            List.of(
+                loadFacts("frontend-fixture.json"),
+                loadFacts("backend-multi-fixture.json")));
+    String actual = MAPPER.writeValueAsString(model);
+    String golden =
+        Files.readString(Path.of("src/test/resources/fixtures/golden/multi-model.json"));
+    assertThat(MAPPER.readTree(actual)).isEqualTo(MAPPER.readTree(golden));
+  }
+
   private ModelArtifact correlateFixture() throws Exception {
     return service.correlate(loadFixture());
   }
 
   private static FactsArtifact loadFixture() throws Exception {
+    return loadFacts("backend-fixture.json");
+  }
+
+  private static FactsArtifact loadFacts(String filename) throws Exception {
     return MAPPER.readValue(
-        Files.readString(Path.of("src/test/resources/fixtures/facts/backend-fixture.json")),
+        Files.readString(Path.of("src/test/resources/fixtures/facts", filename)),
         FactsArtifact.class);
+  }
+
+  private static ModelEdge httpEdge(
+      List<ModelEdge> edges, String fromKey, String toKey, String discriminator) {
+    return edges.stream()
+        .filter(
+            edge ->
+                fromKey.equals(edge.fromKey())
+                    && toKey.equals(edge.toKey())
+                    && discriminator.equals(edge.discriminator()))
+        .findFirst()
+        .orElseThrow();
   }
 }

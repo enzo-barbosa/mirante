@@ -1,0 +1,1613 @@
+{
+    "modelVersion": "v0",
+    "nodes": [
+        {
+            "key": "endpoint:http:GET:/api/orders",
+            "kind": "endpoint",
+            "name": "GET /api/orders",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.endpoint",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-e6bca54ddcbec3a3cad147a6"
+            ],
+            "metadata": {
+                "framework": "spring_mvc",
+                "httpMethod": "GET",
+                "path": "/api/orders"
+            }
+        },
+        {
+            "key": "endpoint:http:GET:/api/orders/{id}",
+            "kind": "endpoint",
+            "name": "GET /api/orders/{id}",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.endpoint",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-0589dce733db5f5b82f17322"
+            ],
+            "metadata": {
+                "framework": "spring_mvc",
+                "httpMethod": "GET",
+                "path": "/api/orders/{id}"
+            }
+        },
+        {
+            "key": "endpoint:http:POST:/api/orders",
+            "kind": "endpoint",
+            "name": "POST /api/orders",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.endpoint",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-977545298aa2b7243cb10d32"
+            ],
+            "metadata": {
+                "framework": "spring_mvc",
+                "httpMethod": "POST",
+                "path": "/api/orders"
+            }
+        },
+        {
+            "key": "external_service:http:https://payments.example.com",
+            "kind": "external_service",
+            "name": "payments.example.com",
+            "qualifiedName": "https://payments.example.com",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "external",
+            "derivation": "inferred",
+            "confidence": "medium",
+            "evidenceIds": [
+                "ev-5f215cf749f68bf7138495c6"
+            ],
+            "metadata": {
+                "baseUrl": "https://payments.example.com",
+                "category": "http_api",
+                "heuristicId": "http-client-pattern",
+                "heuristicVersion": "1",
+                "host": "payments.example.com",
+                "name": "payments.example.com",
+                "protocol": "https"
+            }
+        },
+        {
+            "key": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+            "kind": "function",
+            "name": "save",
+            "qualifiedName": "com.example.shop.repository.OrderRepository#save(Order)",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "parentKey": "type:java:com.example.shop.repository.OrderRepository",
+            "layer": "backend.repository",
+            "derivation": "inferred",
+            "confidence": "high",
+            "evidenceIds": [
+                "ev-2a69fdc87b44ccb60eb8d150"
+            ],
+            "metadata": {
+                "annotations": [],
+                "generatedBy": "spring-data",
+                "heuristicId": "spring-data-crud",
+                "heuristicVersion": "1",
+                "isConstructor": false,
+                "isStatic": false,
+                "ownerKey": "type:java:com.example.shop.repository.OrderRepository",
+                "signature": "save(Order)",
+                "synthetic": true,
+                "visibility": "public"
+            }
+        },
+        {
+            "key": "function:java:com.example.shop.service.OrderService#place(Order)",
+            "kind": "function",
+            "name": "place",
+            "qualifiedName": "com.example.shop.service.OrderService#place(Order)",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "parentKey": "type:java:com.example.shop.service.OrderService",
+            "layer": "backend.service",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-eeef0386e8d3542abbecabb5"
+            ],
+            "metadata": {
+                "annotations": [],
+                "isConstructor": false,
+                "isStatic": false,
+                "ownerKey": "type:java:com.example.shop.service.OrderService",
+                "signature": "place(Order)",
+                "visibility": "public"
+            }
+        },
+        {
+            "key": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+            "kind": "function",
+            "name": "place",
+            "qualifiedName": "com.example.shop.service.OrderServiceImpl#place(Order)",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "parentKey": "type:java:com.example.shop.service.OrderServiceImpl",
+            "layer": "backend.service",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-ba515e65fa44c90c0ebf63be"
+            ],
+            "metadata": {
+                "annotations": [],
+                "isConstructor": false,
+                "isStatic": false,
+                "ownerKey": "type:java:com.example.shop.service.OrderServiceImpl",
+                "signature": "place(Order)",
+                "visibility": "public"
+            }
+        },
+        {
+            "key": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+            "kind": "function",
+            "name": "create",
+            "qualifiedName": "com.example.shop.web.OrderController#create(OrderRequest)",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "parentKey": "type:java:com.example.shop.web.OrderController",
+            "layer": "backend.controller",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-e80536cff3d63b5b815de2a9"
+            ],
+            "metadata": {
+                "annotations": [
+                    "PostMapping"
+                ],
+                "isConstructor": false,
+                "isStatic": false,
+                "ownerKey": "type:java:com.example.shop.web.OrderController",
+                "signature": "create(OrderRequest)",
+                "visibility": "public"
+            }
+        },
+        {
+            "key": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+            "kind": "function",
+            "name": "useOrders",
+            "qualifiedName": "frontend/src/hooks/useOrders.ts#useOrders",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "frontend.hook",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-875a99e281c97394705ff264"
+            ],
+            "metadata": {
+                "kind": "hook",
+                "path": "frontend/src/hooks/useOrders.ts"
+            }
+        },
+        {
+            "key": "function:ts:frontend/src/lib/format.ts#formatLabel",
+            "kind": "function",
+            "name": "formatLabel",
+            "qualifiedName": "frontend/src/lib/format.ts#formatLabel",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "frontend.other",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-39ea562b54cb2f57cbd50b8c"
+            ],
+            "metadata": {
+                "kind": "function",
+                "path": "frontend/src/lib/format.ts"
+            }
+        },
+        {
+            "key": "module:frontend:shop-web",
+            "kind": "module",
+            "name": "shop-web",
+            "qualifiedName": "shop-web",
+            "language": "typescript",
+            "layer": "frontend.module",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-6b03b9750678e6f3935f5113"
+            ],
+            "metadata": {
+                "derivationSource": "frontend_package",
+                "name": "shop-web",
+                "path": "frontend"
+            }
+        },
+        {
+            "key": "module:maven:com.example:shop",
+            "kind": "module",
+            "name": "shop",
+            "qualifiedName": "com.example:shop",
+            "layer": "backend.module",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-843a688723cd3b0d8361ae9f"
+            ],
+            "metadata": {
+                "artifactId": "shop",
+                "buildTool": "maven",
+                "derivationSource": "maven",
+                "groupId": "com.example"
+            }
+        },
+        {
+            "key": "table:postgres:public.orders",
+            "kind": "table",
+            "name": "orders",
+            "qualifiedName": "public.orders",
+            "language": "sql",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.table",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-69126f69bf6a141d2b50c327"
+            ],
+            "metadata": {
+                "name": "orders",
+                "origin": "migration",
+                "schema": "public"
+            }
+        },
+        {
+            "key": "type:java:com.example.shop.domain.Order",
+            "kind": "type",
+            "name": "Order",
+            "qualifiedName": "com.example.shop.domain.Order",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.entity",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-d3d1b8b4b47cce954700cca5"
+            ],
+            "metadata": {
+                "annotations": [
+                    "Entity",
+                    "Table"
+                ],
+                "stereotype": "entity",
+                "symbolKind": "class"
+            }
+        },
+        {
+            "key": "type:java:com.example.shop.repository.OrderRepository",
+            "kind": "type",
+            "name": "OrderRepository",
+            "qualifiedName": "com.example.shop.repository.OrderRepository",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.repository",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-5dec34e8c608e72cca0ed78c"
+            ],
+            "metadata": {
+                "annotations": [
+                    "Repository"
+                ],
+                "stereotype": "repository",
+                "symbolKind": "interface"
+            }
+        },
+        {
+            "key": "type:java:com.example.shop.service.OrderService",
+            "kind": "type",
+            "name": "OrderService",
+            "qualifiedName": "com.example.shop.service.OrderService",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.service",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-5405cea61ab911e0f683df6d"
+            ],
+            "metadata": {
+                "annotations": [
+                    "Service"
+                ],
+                "stereotype": "service",
+                "symbolKind": "interface"
+            }
+        },
+        {
+            "key": "type:java:com.example.shop.service.OrderServiceImpl",
+            "kind": "type",
+            "name": "OrderServiceImpl",
+            "qualifiedName": "com.example.shop.service.OrderServiceImpl",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.service",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-dcc9638557b4c066ab27eb6f"
+            ],
+            "metadata": {
+                "annotations": [
+                    "Service"
+                ],
+                "stereotype": "service",
+                "symbolKind": "class"
+            }
+        },
+        {
+            "key": "type:java:com.example.shop.web.OrderController",
+            "kind": "type",
+            "name": "OrderController",
+            "qualifiedName": "com.example.shop.web.OrderController",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "backend.controller",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-1c0dba72639183bdecf7ba18"
+            ],
+            "metadata": {
+                "annotations": [
+                    "RequestMapping",
+                    "RestController"
+                ],
+                "stereotype": "controller",
+                "symbolKind": "class"
+            }
+        },
+        {
+            "key": "ui_component:ts:frontend/src/components/Button.tsx#Button",
+            "kind": "ui_component",
+            "name": "Button",
+            "qualifiedName": "frontend/src/components/Button.tsx#Button",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "frontend.ui",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-e2a512f4fc71c7a3300ecc21"
+            ],
+            "metadata": {
+                "exportName": "Button",
+                "path": "frontend/src/components/Button.tsx"
+            }
+        },
+        {
+            "key": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "kind": "ui_component",
+            "name": "OrderCard",
+            "qualifiedName": "frontend/src/components/OrderCard.tsx#OrderCard",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "frontend.ui",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-d9d7868244bc529f0a871778"
+            ],
+            "metadata": {
+                "exportName": "OrderCard",
+                "path": "frontend/src/components/OrderCard.tsx",
+                "propsType": "{ id: string }"
+            }
+        },
+        {
+            "key": "unresolved:http:dynamic:178ec8e8052f773c",
+            "kind": "unresolved",
+            "name": "GET <dynamic>",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "unresolved",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-6b9c832bfb6b81f9d27a492f"
+            ],
+            "metadata": {
+                "expectedKind": "endpoint",
+                "hint": "GET <dynamic>",
+                "reason": "dynamic"
+            }
+        },
+        {
+            "key": "unresolved:http:symbol_not_found:e6cb368197240224",
+            "kind": "unresolved",
+            "name": "GET /api/missing",
+            "language": "typescript",
+            "moduleKey": "module:frontend:shop-web",
+            "layer": "unresolved",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-f401f6c415403bfec1729093"
+            ],
+            "metadata": {
+                "expectedKind": "endpoint",
+                "hint": "GET /api/missing",
+                "reason": "symbol_not_found"
+            }
+        },
+        {
+            "key": "unresolved:java:dynamic:0123456789abcdef",
+            "kind": "unresolved",
+            "name": "pricing",
+            "language": "java",
+            "moduleKey": "module:maven:com.example:shop",
+            "layer": "unresolved",
+            "derivation": "direct",
+            "evidenceIds": [
+                "ev-3cfd9a01e543baf8d9cf1daf"
+            ],
+            "metadata": {
+                "expectedKind": "function",
+                "hint": "pricing.calculate/1",
+                "reason": "dynamic"
+            }
+        }
+    ],
+    "edges": [
+        {
+            "key": "edge:calls:000000000000000000000002",
+            "kind": "calls",
+            "fromKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+            "toKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+            "discriminator": "",
+            "derivation": "resolved",
+            "attributes": {
+                "dispatch": "interface",
+                "mode": "sync"
+            },
+            "evidenceIds": [
+                "ev-fd00b2bf17b6847cffcd60ec"
+            ]
+        },
+        {
+            "key": "edge:calls:000000000000000000000004",
+            "kind": "calls",
+            "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+            "toKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+            "discriminator": "",
+            "derivation": "inferred",
+            "confidence": "high",
+            "heuristicId": "spring-data-crud",
+            "heuristicVersion": "1",
+            "attributes": {
+                "dispatch": "proxy",
+                "mode": "sync"
+            },
+            "evidenceIds": [
+                "ev-9af46e8884c35ffefed178da"
+            ]
+        },
+        {
+            "key": "edge:calls:000000000000000000000007",
+            "kind": "calls",
+            "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+            "toKey": "unresolved:java:dynamic:0123456789abcdef",
+            "discriminator": "",
+            "derivation": "direct",
+            "attributes": {
+                "mode": "sync"
+            },
+            "evidenceIds": [
+                "ev-3cfd9a01e543baf8d9cf1daf"
+            ]
+        },
+        {
+            "key": "edge:calls:dispatch:302678e4d826c9cf57b2d861",
+            "kind": "calls",
+            "fromKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+            "toKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+            "discriminator": "interface-dispatch",
+            "derivation": "inferred",
+            "confidence": "medium",
+            "heuristicId": "interface-dispatch",
+            "heuristicVersion": "1",
+            "attributes": {
+                "dispatch": "interface"
+            },
+            "evidenceIds": [
+                "ev-ba515e65fa44c90c0ebf63be",
+                "ev-c9cb299b83d14f9171e38712"
+            ]
+        },
+        {
+            "key": "edge:calls_external:000000000000000000000006",
+            "kind": "calls_external",
+            "fromKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+            "toKey": "external_service:http:https://payments.example.com",
+            "discriminator": "restclient|POST|https://payments.example.com/v1/charge",
+            "derivation": "inferred",
+            "confidence": "medium",
+            "heuristicId": "http-client-pattern",
+            "heuristicVersion": "1",
+            "attributes": {
+                "client": "restclient",
+                "httpMethod": "POST",
+                "protocol": "https",
+                "target": "https://payments.example.com/v1/charge"
+            },
+            "evidenceIds": [
+                "ev-5f215cf749f68bf7138495c6"
+            ]
+        },
+        {
+            "key": "edge:depends_on:000000000000000000000009",
+            "kind": "depends_on",
+            "fromKey": "type:java:com.example.shop.service.OrderServiceImpl",
+            "toKey": "type:java:com.example.shop.repository.OrderRepository",
+            "discriminator": "",
+            "derivation": "resolved",
+            "attributes": {
+                "mechanism": "injection"
+            },
+            "evidenceIds": [
+                "ev-571b1f89c89a6b41804174bd"
+            ]
+        },
+        {
+            "key": "edge:handled_by:000000000000000000000001",
+            "kind": "handled_by",
+            "fromKey": "endpoint:http:POST:/api/orders",
+            "toKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+            "discriminator": "",
+            "derivation": "direct",
+            "attributes": {},
+            "evidenceIds": [
+                "ev-977545298aa2b7243cb10d32"
+            ]
+        },
+        {
+            "key": "edge:http_calls:1f01ad981e351f56e19d8bb2",
+            "kind": "http_calls",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "unresolved:http:symbol_not_found:e6cb368197240224",
+            "discriminator": "GET /api/missing",
+            "derivation": "direct",
+            "attributes": {
+                "httpMethod": "GET",
+                "matchKind": "unlinked",
+                "urlKind": "literal",
+                "urlTemplate": "/api/missing"
+            },
+            "evidenceIds": [
+                "ev-f401f6c415403bfec1729093"
+            ]
+        },
+        {
+            "key": "edge:http_calls:39d44dd9869a26e811df1ccd",
+            "kind": "http_calls",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "unresolved:http:dynamic:178ec8e8052f773c",
+            "discriminator": "GET <dynamic>",
+            "derivation": "direct",
+            "attributes": {
+                "httpMethod": "GET",
+                "matchKind": "unlinked",
+                "urlKind": "dynamic",
+                "urlTemplate": "<dynamic>"
+            },
+            "evidenceIds": [
+                "ev-6b9c832bfb6b81f9d27a492f"
+            ]
+        },
+        {
+            "key": "edge:http_calls:a909e3a07de0a66ddc7b48bc",
+            "kind": "http_calls",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "endpoint:http:POST:/api/orders",
+            "discriminator": "REQUEST /api/orders",
+            "derivation": "inferred",
+            "confidence": "low",
+            "heuristicId": "http-call-binding",
+            "heuristicVersion": "1",
+            "attributes": {
+                "httpMethod": "REQUEST",
+                "matchKind": "ambiguous",
+                "urlKind": "literal",
+                "urlTemplate": "/api/orders"
+            },
+            "evidenceIds": [
+                "ev-7c2c1a248338dacf5f0e7f4d",
+                "ev-977545298aa2b7243cb10d32"
+            ]
+        },
+        {
+            "key": "edge:http_calls:bec71c7eb6e932d8a6b58596",
+            "kind": "http_calls",
+            "fromKey": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+            "toKey": "endpoint:http:POST:/api/orders",
+            "discriminator": "POST /api/orders",
+            "derivation": "inferred",
+            "confidence": "high",
+            "heuristicId": "http-call-binding",
+            "heuristicVersion": "1",
+            "attributes": {
+                "httpMethod": "POST",
+                "matchKind": "literal",
+                "urlKind": "literal",
+                "urlTemplate": "/api/orders"
+            },
+            "evidenceIds": [
+                "ev-15454de38dbf97050512412a",
+                "ev-977545298aa2b7243cb10d32"
+            ]
+        },
+        {
+            "key": "edge:http_calls:c14f40ce38978b6f6506969a",
+            "kind": "http_calls",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "endpoint:http:GET:/api/orders/{id}",
+            "discriminator": "GET /api/orders/{}",
+            "derivation": "inferred",
+            "confidence": "medium",
+            "heuristicId": "http-call-binding",
+            "heuristicVersion": "1",
+            "attributes": {
+                "httpMethod": "GET",
+                "matchKind": "template",
+                "urlKind": "template",
+                "urlTemplate": "/api/orders/{}"
+            },
+            "evidenceIds": [
+                "ev-0589dce733db5f5b82f17322",
+                "ev-e274a2e8601b5596bdc85e47"
+            ]
+        },
+        {
+            "key": "edge:http_calls:d43d5558cb9d9652dfdef4b5",
+            "kind": "http_calls",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "endpoint:http:GET:/api/orders",
+            "discriminator": "REQUEST /api/orders",
+            "derivation": "inferred",
+            "confidence": "low",
+            "heuristicId": "http-call-binding",
+            "heuristicVersion": "1",
+            "attributes": {
+                "httpMethod": "REQUEST",
+                "matchKind": "ambiguous",
+                "urlKind": "literal",
+                "urlTemplate": "/api/orders"
+            },
+            "evidenceIds": [
+                "ev-7c2c1a248338dacf5f0e7f4d",
+                "ev-e6bca54ddcbec3a3cad147a6"
+            ]
+        },
+        {
+            "key": "edge:implements:000000000000000000000003",
+            "kind": "implements",
+            "fromKey": "type:java:com.example.shop.service.OrderServiceImpl",
+            "toKey": "type:java:com.example.shop.service.OrderService",
+            "discriminator": "",
+            "derivation": "resolved",
+            "attributes": {},
+            "evidenceIds": [
+                "ev-c9cb299b83d14f9171e38712"
+            ]
+        },
+        {
+            "key": "edge:maps_to:000000000000000000000008",
+            "kind": "maps_to",
+            "fromKey": "type:java:com.example.shop.domain.Order",
+            "toKey": "table:postgres:public.orders",
+            "discriminator": "",
+            "derivation": "direct",
+            "attributes": {
+                "via": "table_annotation"
+            },
+            "evidenceIds": [
+                "ev-c14dabe6ef0138a191bc3aee"
+            ]
+        },
+        {
+            "key": "edge:renders:000000000000000000000001",
+            "kind": "renders",
+            "fromKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "toKey": "ui_component:ts:frontend/src/components/Button.tsx#Button",
+            "discriminator": "",
+            "derivation": "resolved",
+            "attributes": {},
+            "evidenceIds": [
+                "ev-a7263e9e566c2ac0e694188e"
+            ]
+        },
+        {
+            "key": "edge:writes:000000000000000000000005",
+            "kind": "writes",
+            "fromKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+            "toKey": "table:postgres:public.orders",
+            "discriminator": "",
+            "derivation": "inferred",
+            "confidence": "high",
+            "heuristicId": "spring-data-crud",
+            "heuristicVersion": "1",
+            "attributes": {
+                "operation": "any",
+                "via": "jpa_method"
+            },
+            "evidenceIds": [
+                "ev-2a69fdc87b44ccb60eb8d150"
+            ]
+        }
+    ],
+    "flows": [
+        {
+            "key": "flow:backend:04d44151731eefa7e8ca846b",
+            "entryNodeKey": "endpoint:http:GET:/api/orders/{id}",
+            "scope": "backend",
+            "builderVersion": "2",
+            "truncated": false,
+            "steps": [
+                {
+                    "stepKey": "s0",
+                    "parentStepKey": null,
+                    "nodeKey": "endpoint:http:GET:/api/orders/{id}",
+                    "viaEdgeKey": null,
+                    "depth": 0,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                }
+            ]
+        },
+        {
+            "key": "flow:backend:798549ceadecf7ce230767da",
+            "entryNodeKey": "endpoint:http:GET:/api/orders",
+            "scope": "backend",
+            "builderVersion": "2",
+            "truncated": false,
+            "steps": [
+                {
+                    "stepKey": "s0",
+                    "parentStepKey": null,
+                    "nodeKey": "endpoint:http:GET:/api/orders",
+                    "viaEdgeKey": null,
+                    "depth": 0,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                }
+            ]
+        },
+        {
+            "key": "flow:backend:d9e57e6da2dbe94ec837faf4",
+            "entryNodeKey": "endpoint:http:POST:/api/orders",
+            "scope": "backend",
+            "builderVersion": "2",
+            "truncated": false,
+            "steps": [
+                {
+                    "stepKey": "s0",
+                    "parentStepKey": null,
+                    "nodeKey": "endpoint:http:POST:/api/orders",
+                    "viaEdgeKey": null,
+                    "depth": 0,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s1",
+                    "parentStepKey": "s0",
+                    "nodeKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+                    "viaEdgeKey": "edge:handled_by:000000000000000000000001",
+                    "depth": 1,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s2",
+                    "parentStepKey": "s1",
+                    "nodeKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000002",
+                    "depth": 2,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s3",
+                    "parentStepKey": "s2",
+                    "nodeKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+                    "viaEdgeKey": "edge:calls:dispatch:302678e4d826c9cf57b2d861",
+                    "depth": 3,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s4",
+                    "parentStepKey": "s3",
+                    "nodeKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000004",
+                    "depth": 4,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s5",
+                    "parentStepKey": "s4",
+                    "nodeKey": "table:postgres:public.orders",
+                    "viaEdgeKey": "edge:writes:000000000000000000000005",
+                    "depth": 5,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s6",
+                    "parentStepKey": "s3",
+                    "nodeKey": "unresolved:java:dynamic:0123456789abcdef",
+                    "viaEdgeKey": "edge:calls:000000000000000000000007",
+                    "depth": 4,
+                    "branchIndex": 1,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s7",
+                    "parentStepKey": "s3",
+                    "nodeKey": "external_service:http:https://payments.example.com",
+                    "viaEdgeKey": "edge:calls_external:000000000000000000000006",
+                    "depth": 4,
+                    "branchIndex": 2,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                }
+            ]
+        },
+        {
+            "key": "flow:e2e:71a4e2766ca6dcfd8c7e5e72",
+            "entryNodeKey": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+            "scope": "e2e",
+            "builderVersion": "2",
+            "truncated": false,
+            "steps": [
+                {
+                    "stepKey": "s0",
+                    "parentStepKey": null,
+                    "nodeKey": "function:ts:frontend/src/hooks/useOrders.ts#useOrders",
+                    "viaEdgeKey": null,
+                    "depth": 0,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s1",
+                    "parentStepKey": "s0",
+                    "nodeKey": "endpoint:http:POST:/api/orders",
+                    "viaEdgeKey": "edge:http_calls:bec71c7eb6e932d8a6b58596",
+                    "depth": 1,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s2",
+                    "parentStepKey": "s1",
+                    "nodeKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+                    "viaEdgeKey": "edge:handled_by:000000000000000000000001",
+                    "depth": 2,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s3",
+                    "parentStepKey": "s2",
+                    "nodeKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000002",
+                    "depth": 3,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s4",
+                    "parentStepKey": "s3",
+                    "nodeKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+                    "viaEdgeKey": "edge:calls:dispatch:302678e4d826c9cf57b2d861",
+                    "depth": 4,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s5",
+                    "parentStepKey": "s4",
+                    "nodeKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000004",
+                    "depth": 5,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s6",
+                    "parentStepKey": "s5",
+                    "nodeKey": "table:postgres:public.orders",
+                    "viaEdgeKey": "edge:writes:000000000000000000000005",
+                    "depth": 6,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s7",
+                    "parentStepKey": "s4",
+                    "nodeKey": "unresolved:java:dynamic:0123456789abcdef",
+                    "viaEdgeKey": "edge:calls:000000000000000000000007",
+                    "depth": 5,
+                    "branchIndex": 1,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s8",
+                    "parentStepKey": "s4",
+                    "nodeKey": "external_service:http:https://payments.example.com",
+                    "viaEdgeKey": "edge:calls_external:000000000000000000000006",
+                    "depth": 5,
+                    "branchIndex": 2,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                }
+            ]
+        },
+        {
+            "key": "flow:e2e:fce273a01a57a82f0e5498cf",
+            "entryNodeKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+            "scope": "e2e",
+            "builderVersion": "2",
+            "truncated": false,
+            "steps": [
+                {
+                    "stepKey": "s0",
+                    "parentStepKey": null,
+                    "nodeKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+                    "viaEdgeKey": null,
+                    "depth": 0,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s1",
+                    "parentStepKey": "s0",
+                    "nodeKey": "endpoint:http:GET:/api/orders",
+                    "viaEdgeKey": "edge:http_calls:d43d5558cb9d9652dfdef4b5",
+                    "depth": 1,
+                    "branchIndex": 0,
+                    "isPrimary": true,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s2",
+                    "parentStepKey": "s0",
+                    "nodeKey": "endpoint:http:GET:/api/orders/{id}",
+                    "viaEdgeKey": "edge:http_calls:c14f40ce38978b6f6506969a",
+                    "depth": 1,
+                    "branchIndex": 1,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s3",
+                    "parentStepKey": "s0",
+                    "nodeKey": "endpoint:http:POST:/api/orders",
+                    "viaEdgeKey": "edge:http_calls:a909e3a07de0a66ddc7b48bc",
+                    "depth": 1,
+                    "branchIndex": 2,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s4",
+                    "parentStepKey": "s3",
+                    "nodeKey": "function:java:com.example.shop.web.OrderController#create(OrderRequest)",
+                    "viaEdgeKey": "edge:handled_by:000000000000000000000001",
+                    "depth": 2,
+                    "branchIndex": 0,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s5",
+                    "parentStepKey": "s4",
+                    "nodeKey": "function:java:com.example.shop.service.OrderService#place(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000002",
+                    "depth": 3,
+                    "branchIndex": 0,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s6",
+                    "parentStepKey": "s5",
+                    "nodeKey": "function:java:com.example.shop.service.OrderServiceImpl#place(Order)",
+                    "viaEdgeKey": "edge:calls:dispatch:302678e4d826c9cf57b2d861",
+                    "depth": 4,
+                    "branchIndex": 0,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s7",
+                    "parentStepKey": "s6",
+                    "nodeKey": "function:java:com.example.shop.repository.OrderRepository#save(Order)",
+                    "viaEdgeKey": "edge:calls:000000000000000000000004",
+                    "depth": 5,
+                    "branchIndex": 0,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s8",
+                    "parentStepKey": "s7",
+                    "nodeKey": "table:postgres:public.orders",
+                    "viaEdgeKey": "edge:writes:000000000000000000000005",
+                    "depth": 6,
+                    "branchIndex": 0,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s9",
+                    "parentStepKey": "s6",
+                    "nodeKey": "unresolved:java:dynamic:0123456789abcdef",
+                    "viaEdgeKey": "edge:calls:000000000000000000000007",
+                    "depth": 5,
+                    "branchIndex": 1,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s10",
+                    "parentStepKey": "s6",
+                    "nodeKey": "external_service:http:https://payments.example.com",
+                    "viaEdgeKey": "edge:calls_external:000000000000000000000006",
+                    "depth": 5,
+                    "branchIndex": 2,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s11",
+                    "parentStepKey": "s0",
+                    "nodeKey": "unresolved:http:dynamic:178ec8e8052f773c",
+                    "viaEdgeKey": "edge:http_calls:39d44dd9869a26e811df1ccd",
+                    "depth": 1,
+                    "branchIndex": 3,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                },
+                {
+                    "stepKey": "s12",
+                    "parentStepKey": "s0",
+                    "nodeKey": "unresolved:http:symbol_not_found:e6cb368197240224",
+                    "viaEdgeKey": "edge:http_calls:1f01ad981e351f56e19d8bb2",
+                    "depth": 1,
+                    "branchIndex": 4,
+                    "isPrimary": false,
+                    "cycleTargetStepKey": null
+                }
+            ]
+        }
+    ],
+    "findings": [],
+    "evidence": [
+        {
+            "id": "ev-0589dce733db5f5b82f17322",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 11,
+            "startCol": 1,
+            "endLine": 11,
+            "endCol": 24,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-15454de38dbf97050512412a",
+            "path": "frontend/src/hooks/useOrders.ts",
+            "startLine": 4,
+            "startCol": 42,
+            "endLine": 4,
+            "endCol": 74,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-1c0dba72639183bdecf7ba18",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 8,
+            "startCol": 1,
+            "endLine": 8,
+            "endCol": 50,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-2a69fdc87b44ccb60eb8d150",
+            "path": "src/main/java/com/example/shop/repository/OrderRepository.java",
+            "startLine": 4,
+            "startCol": 1,
+            "endLine": 4,
+            "endCol": 45,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-39ea562b54cb2f57cbd50b8c",
+            "path": "frontend/src/lib/format.ts",
+            "startLine": 1,
+            "startCol": 17,
+            "endLine": 1,
+            "endCol": 27,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-3cfd9a01e543baf8d9cf1daf",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 13,
+            "startCol": 5,
+            "endLine": 13,
+            "endCol": 30,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-5405cea61ab911e0f683df6d",
+            "path": "src/main/java/com/example/shop/service/OrderService.java",
+            "startLine": 3,
+            "startCol": 1,
+            "endLine": 3,
+            "endCol": 50,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-571b1f89c89a6b41804174bd",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 6,
+            "startCol": 5,
+            "endLine": 6,
+            "endCol": 45,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-5dec34e8c608e72cca0ed78c",
+            "path": "src/main/java/com/example/shop/repository/OrderRepository.java",
+            "startLine": 3,
+            "startCol": 1,
+            "endLine": 3,
+            "endCol": 60,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-5f215cf749f68bf7138495c6",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 12,
+            "startCol": 5,
+            "endLine": 12,
+            "endCol": 70,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-69126f69bf6a141d2b50c327",
+            "path": "src/main/resources/db/migration/V1__init.sql",
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 32,
+            "sourceType": "migration",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-6b03b9750678e6f3935f5113",
+            "path": "frontend/package.json",
+            "startLine": 2,
+            "startCol": 1,
+            "endLine": 2,
+            "endCol": 21,
+            "sourceType": "manifest",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-6b9c832bfb6b81f9d27a492f",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 8,
+            "startCol": 11,
+            "endLine": 8,
+            "endCol": 24,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-7c2c1a248338dacf5f0e7f4d",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 9,
+            "startCol": 11,
+            "endLine": 9,
+            "endCol": 43,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-843a688723cd3b0d8361ae9f",
+            "path": "pom.xml",
+            "startLine": 1,
+            "startCol": 1,
+            "endLine": 1,
+            "endCol": 20,
+            "sourceType": "manifest",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-875a99e281c97394705ff264",
+            "path": "frontend/src/hooks/useOrders.ts",
+            "startLine": 3,
+            "startCol": 17,
+            "endLine": 3,
+            "endCol": 25,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-977545298aa2b7243cb10d32",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 9,
+            "startCol": 1,
+            "endLine": 9,
+            "endCol": 24,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-9af46e8884c35ffefed178da",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 10,
+            "startCol": 5,
+            "endLine": 10,
+            "endCol": 45,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-a7263e9e566c2ac0e694188e",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 11,
+            "startCol": 8,
+            "endLine": 11,
+            "endCol": 13,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-ba515e65fa44c90c0ebf63be",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 8,
+            "startCol": 1,
+            "endLine": 15,
+            "endCol": 5,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-c14dabe6ef0138a191bc3aee",
+            "path": "src/main/java/com/example/shop/domain/Order.java",
+            "startLine": 5,
+            "startCol": 1,
+            "endLine": 5,
+            "endCol": 30,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-c9cb299b83d14f9171e38712",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 5,
+            "startCol": 30,
+            "endLine": 5,
+            "endCol": 50,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-d3d1b8b4b47cce954700cca5",
+            "path": "src/main/java/com/example/shop/domain/Order.java",
+            "startLine": 4,
+            "startCol": 1,
+            "endLine": 4,
+            "endCol": 30,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-d9d7868244bc529f0a871778",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 4,
+            "startCol": 14,
+            "endLine": 4,
+            "endCol": 22,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-dcc9638557b4c066ab27eb6f",
+            "path": "src/main/java/com/example/shop/service/OrderServiceImpl.java",
+            "startLine": 5,
+            "startCol": 1,
+            "endLine": 5,
+            "endCol": 60,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-e274a2e8601b5596bdc85e47",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 7,
+            "startCol": 11,
+            "endLine": 7,
+            "endCol": 42,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-e2a512f4fc71c7a3300ecc21",
+            "path": "frontend/src/components/Button.tsx",
+            "startLine": 1,
+            "startCol": 17,
+            "endLine": 1,
+            "endCol": 22,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-e6bca54ddcbec3a3cad147a6",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 10,
+            "startCol": 1,
+            "endLine": 10,
+            "endCol": 24,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-e80536cff3d63b5b815de2a9",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 10,
+            "startCol": 1,
+            "endLine": 12,
+            "endCol": 5,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-eeef0386e8d3542abbecabb5",
+            "path": "src/main/java/com/example/shop/service/OrderService.java",
+            "startLine": 4,
+            "startCol": 1,
+            "endLine": 4,
+            "endCol": 30,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-f401f6c415403bfec1729093",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 6,
+            "startCol": 11,
+            "endLine": 6,
+            "endCol": 38,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0"
+        },
+        {
+            "id": "ev-fd00b2bf17b6847cffcd60ec",
+            "path": "src/main/java/com/example/shop/web/OrderController.java",
+            "startLine": 11,
+            "startCol": 5,
+            "endLine": 11,
+            "endCol": 45,
+            "sourceType": "code",
+            "producerType": "adapter",
+            "producerId": "java-analyzer",
+            "producerVersion": "0.1.0"
+        }
+    ],
+    "diagnostics": [
+        {
+            "code": "HTTP_CALL_AMBIGUOUS",
+            "severity": "warning",
+            "message": "Chamada HTTP ambígua com múltiplos endpoints candidatos",
+            "producerId": "correlator",
+            "producerVersion": "2",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 9,
+            "startCol": 11,
+            "endLine": 9,
+            "endCol": 43,
+            "details": {
+                "callerKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+                "candidateCount": 2,
+                "httpMethod": "REQUEST",
+                "urlKind": "literal"
+            }
+        },
+        {
+            "code": "HTTP_CALL_DYNAMIC_URL",
+            "severity": "warning",
+            "message": "Chamada HTTP com URL dinâmica não normalizável",
+            "producerId": "ts-analyzer",
+            "producerVersion": "0.1.0",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 8,
+            "startCol": 11,
+            "endLine": 8,
+            "endCol": 24
+        },
+        {
+            "code": "HTTP_CALL_UNLINKED",
+            "severity": "warning",
+            "message": "Chamada HTTP sem endpoint correspondente",
+            "producerId": "correlator",
+            "producerVersion": "2",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 6,
+            "startCol": 11,
+            "endLine": 6,
+            "endCol": 38,
+            "details": {
+                "callerKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+                "httpMethod": "GET",
+                "reason": "symbol_not_found",
+                "urlKind": "literal"
+            }
+        },
+        {
+            "code": "HTTP_CALL_UNLINKED",
+            "severity": "warning",
+            "message": "Chamada HTTP com URL dinâmica não vinculada a endpoint",
+            "producerId": "correlator",
+            "producerVersion": "2",
+            "path": "frontend/src/components/OrderCard.tsx",
+            "startLine": 8,
+            "startCol": 11,
+            "endLine": 8,
+            "endCol": 24,
+            "details": {
+                "callerKey": "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard",
+                "httpMethod": "GET",
+                "reason": "dynamic",
+                "urlKind": "dynamic"
+            }
+        }
+    ],
+    "coverage": {
+        "metrics": {
+            "correlation.http_calls": 5,
+            "correlation.http_calls_ambiguous": 1,
+            "correlation.http_calls_linked": 2,
+            "correlation.http_calls_unlinked": 2,
+            "correlation.interface_dispatch_edges": 1,
+            "model.diagnostics": 4,
+            "model.edges": 17,
+            "model.edges.calls": 4,
+            "model.edges.calls_external": 1,
+            "model.edges.depends_on": 1,
+            "model.edges.handled_by": 1,
+            "model.edges.http_calls": 6,
+            "model.edges.implements": 1,
+            "model.edges.maps_to": 1,
+            "model.edges.renders": 1,
+            "model.edges.writes": 1,
+            "model.evidence": 32,
+            "model.findings": 0,
+            "model.flow_steps": 32,
+            "model.flows": 5,
+            "model.flows.truncated": 0,
+            "model.nodes": 23,
+            "model.nodes.endpoint": 3,
+            "model.nodes.external_service": 1,
+            "model.nodes.function": 6,
+            "model.nodes.module": 2,
+            "model.nodes.table": 1,
+            "model.nodes.type": 5,
+            "model.nodes.ui_component": 2,
+            "model.nodes.unresolved": 3,
+            "model.unresolved_nodes": 3,
+            "worker.java.call_sites": 4,
+            "worker.java.calls_ignored_logging": 0,
+            "worker.java.calls_inferred": 1,
+            "worker.java.calls_resolved": 2,
+            "worker.java.calls_unresolved": 1,
+            "worker.java.external_calls": 0,
+            "worker.java.java_files": 6,
+            "worker.java.java_parsed": 6,
+            "worker.java.reads": 0,
+            "worker.java.synthetic_functions": 1,
+            "worker.java.writes": 1,
+            "worker.typescript.files_discovered": 2,
+            "worker.typescript.files_parsed": 2,
+            "worker.typescript.functions": 2,
+            "worker.typescript.hooks": 1,
+            "worker.typescript.http_calls": 5,
+            "worker.typescript.http_calls_dynamic": 1,
+            "worker.typescript.http_calls_literal": 3,
+            "worker.typescript.http_calls_template": 1,
+            "worker.typescript.renders": 1,
+            "worker.typescript.routes": 0,
+            "worker.typescript.ui_components": 2
+        }
+    }
+}

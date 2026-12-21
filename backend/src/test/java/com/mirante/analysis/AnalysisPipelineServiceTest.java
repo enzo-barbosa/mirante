@@ -2,6 +2,7 @@ package com.mirante.analysis;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -47,7 +48,7 @@ class AnalysisPipelineServiceTest {
     UUID runId = UUID.randomUUID();
     ArtifactStorage storage = storage();
     ModelPublicationService publication = mock(ModelPublicationService.class);
-    when(publication.publish(eq(runId), any(), any(), any())).thenReturn("PUBLICATION_FAILED");
+    when(publication.publish(eq(runId), any(), anyList(), any())).thenReturn("PUBLICATION_FAILED");
 
     PipelineResult result = pipeline(storage, publication).run(runId, fixture());
 
@@ -64,7 +65,7 @@ class AnalysisPipelineServiceTest {
     UUID runId = UUID.randomUUID();
     ArtifactStorage storage = storage();
     ModelPublicationService publication = mock(ModelPublicationService.class);
-    when(publication.publish(eq(runId), any(), any(), any()))
+    when(publication.publish(eq(runId), any(), anyList(), any()))
         .thenThrow(new IllegalStateException("boom"));
 
     PipelineResult result = pipeline(storage, publication).run(runId, fixture());
@@ -73,6 +74,59 @@ class AnalysisPipelineServiceTest {
     assertThat(result.errorCode()).isEqualTo("PIPELINE_FAILED");
     verify(publication).markFailed(runId, "PIPELINE_FAILED", "Falha no pipeline de análise");
     assertThat(tempDir.resolve("runs/" + runId + "/facts/java-analyzer-0.1.0.json"))
+        .doesNotExist();
+  }
+
+  @Test
+  void preparesAndCleansBothArtifactsForMultiFacts() throws Exception {
+    UUID runId = UUID.randomUUID();
+    ArtifactStorage storage = storage();
+    String javaFacts = fixture();
+    String tsFacts =
+        Files.readString(Path.of("src/test/resources/fixtures/facts/frontend-fixture.json"));
+    ModelPublicationService publication = mock(ModelPublicationService.class);
+    when(publication.publish(eq(runId), any(), anyList(), any())).thenReturn("PUBLICATION_FAILED");
+    AnalysisPipelineService pipeline = pipeline(storage, publication);
+
+    AnalysisPipelineService.PreparedRun prepared = pipeline.prepare(runId, javaFacts, tsFacts);
+    assertThat(prepared.artifacts()).hasSize(2);
+    assertThat(prepared.artifacts())
+        .extracting(ArtifactStorage.StoredArtifact::producerId)
+        .containsExactly("java-analyzer", "ts-analyzer");
+    assertThat(prepared.versions())
+        .containsEntry("correlationVersion", "2")
+        .containsEntry("flowBuilderVersion", "2");
+    java.util.Map<?, ?> adapters = (java.util.Map<?, ?>) prepared.versions().get("adapters");
+    assertThat(adapters.get("java-analyzer")).isEqualTo("0.1.0");
+    assertThat(adapters.get("ts-analyzer")).isEqualTo("0.1.0");
+    assertThat(adapters).hasSize(2);
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/java-analyzer-0.1.0.json")).exists();
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/ts-analyzer-0.1.0.json")).exists();
+
+    String error = pipeline.publishPrepared(runId, prepared);
+    assertThat(error).isEqualTo("PUBLICATION_FAILED");
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/java-analyzer-0.1.0.json"))
+        .doesNotExist();
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/ts-analyzer-0.1.0.json"))
+        .doesNotExist();
+  }
+
+  @Test
+  void discardsBothArtifactsOnCancellationAfterPrepare() throws Exception {
+    UUID runId = UUID.randomUUID();
+    ArtifactStorage storage = storage();
+    String javaFacts = fixture();
+    String tsFacts =
+        Files.readString(Path.of("src/test/resources/fixtures/facts/frontend-fixture.json"));
+    ModelPublicationService publication = mock(ModelPublicationService.class);
+    AnalysisPipelineService pipeline = pipeline(storage, publication);
+    AnalysisPipelineService.PreparedRun prepared = pipeline.prepare(runId, javaFacts, tsFacts);
+
+    pipeline.discardPrepared(prepared);
+
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/java-analyzer-0.1.0.json"))
+        .doesNotExist();
+    assertThat(tempDir.resolve("runs/" + runId + "/facts/ts-analyzer-0.1.0.json"))
         .doesNotExist();
   }
 
@@ -102,7 +156,7 @@ class AnalysisPipelineServiceTest {
     assertThat(result.errorCode()).isEqualTo("FACTS_INVALID");
     verify(publication).markRunning(runId);
     verify(publication).markFailed(eq(runId), eq("FACTS_INVALID"), anyString());
-    verify(publication, never()).publish(any(), any(), any(), any());
+    verify(publication, never()).publish(any(), any(), anyList(), any());
   }
 
   @Test
@@ -119,6 +173,6 @@ class AnalysisPipelineServiceTest {
     assertThat(result.success()).isFalse();
     assertThat(result.errorCode()).isEqualTo("ARTIFACT_EXISTS");
     verify(publication).markFailed(eq(runId), eq("ARTIFACT_EXISTS"), anyString());
-    verify(publication, never()).publish(any(), any(), any(), any());
+    verify(publication, never()).publish(any(), any(), anyList(), any());
   }
 }

@@ -88,6 +88,77 @@ class ApiIntegrationTest {
   @Autowired JdbcClient jdbc;
 
   @Test
+  void multiStackRunExposesCrossStackCoverageLayersAndE2eFlowsThroughApi() throws Exception {
+    Seed seed = seed(false);
+    PipelineResult result =
+        pipeline.run(seed.runId(), multiBackendFactsJson(), frontendFactsJson());
+    assertThat(result.success()).isTrue();
+
+    JsonNode run = json(get("/api/runs/" + seed.runId()));
+    assertThat(run.path("versions").path("correlationVersion").asString()).isEqualTo("2");
+    assertThat(run.path("versions").path("flowBuilderVersion").asString()).isEqualTo("2");
+    assertThat(run.path("versions").path("adapters").path("java-analyzer").asString())
+        .isEqualTo("0.1.0");
+    assertThat(run.path("versions").path("adapters").path("ts-analyzer").asString())
+        .isEqualTo("0.1.0");
+    assertThat(run.path("summary").path("nodes").asInt()).isEqualTo(23);
+    assertThat(run.path("summary").path("edges").asInt()).isEqualTo(17);
+    assertThat(run.path("summary").path("flows").asInt()).isEqualTo(5);
+    JsonNode metrics = run.path("coverage").path("metrics");
+    assertThat(metrics.path("worker.typescript.http_calls").asInt()).isEqualTo(5);
+    assertThat(metrics.path("correlation.http_calls_linked").asInt()).isEqualTo(2);
+    assertThat(metrics.path("correlation.http_calls_ambiguous").asInt()).isEqualTo(1);
+    assertThat(metrics.path("correlation.http_calls_unlinked").asInt()).isEqualTo(2);
+
+    JsonNode overview = json(get("/api/runs/" + seed.runId() + "/overview"));
+    assertThat(overview.path("modules"))
+        .anySatisfy(
+            module ->
+                assertThat(module.path("key").asString()).isEqualTo("module:frontend:shop-web"));
+    assertThat(overview.path("byLayer").path("frontend.module").asInt()).isEqualTo(1);
+    assertThat(overview.path("byLayer").path("frontend.ui").asInt()).isEqualTo(2);
+    assertThat(overview.path("byLayer").path("frontend.hook").asInt()).isEqualTo(1);
+    assertThat(overview.path("byLayer").path("frontend.other").asInt()).isEqualTo(1);
+    assertThat(overview.path("byKind").path("ui_component").asInt()).isEqualTo(2);
+
+    String orderCard = "ui_component:ts:frontend/src/components/OrderCard.tsx#OrderCard";
+    JsonNode node = json(get("/api/runs/" + seed.runId() + "/node?key=" + encode(orderCard)));
+    assertThat(node.path("layer").asString()).isEqualTo("frontend.ui");
+    assertThat(node.path("language").asString()).isEqualTo("typescript");
+
+    JsonNode flows = json(get("/api/runs/" + seed.runId() + "/flows"));
+    assertThat(flows.path("total").asInt()).isEqualTo(5);
+    String e2eKey = null;
+    for (JsonNode item : flows.path("items")) {
+      assertThat(item.path("builderVersion").asString()).isEqualTo("2");
+      if ("e2e".equals(item.path("scope").asString())
+          && "ui_component".equals(item.path("entryNode").path("kind").asString())) {
+        e2eKey = item.path("key").asString();
+      }
+    }
+    assertThat(e2eKey).isNotNull();
+    JsonNode detail =
+        json(get("/api/runs/" + seed.runId() + "/flows/detail?key=" + encode(e2eKey)));
+    assertThat(detail.path("scope").asString()).isEqualTo("e2e");
+    assertThat(detail.path("entryNode").path("layer").asString()).isEqualTo("frontend.ui");
+    JsonNode steps = detail.path("steps");
+    assertThat(steps.get(0).path("nodeKey").asString()).isEqualTo(orderCard);
+    boolean unresolved = false;
+    boolean httpEdge = false;
+    for (JsonNode step : steps) {
+      if ("unresolved".equals(step.path("node").path("kind").asString())) unresolved = true;
+      JsonNode viaEdge = step.path("viaEdge");
+      if (!viaEdge.isNull()
+          && "http_calls".equals(viaEdge.path("kind").asString())
+          && viaEdge.path("attributes").has("matchKind")) {
+        httpEdge = true;
+      }
+    }
+    assertThat(unresolved).isTrue();
+    assertThat(httpEdge).isTrue();
+  }
+
+  @Test
   void runOverviewNodeAndFindingsFollowTheContract() throws Exception {
     Seed seed = seedWithPipeline();
 
@@ -103,8 +174,8 @@ class ApiIntegrationTest {
     assertThat(run.path("versions").path("modelVersion").asString()).isEqualTo("v0");
     assertThat(run.path("versions").path("adapters").path("java-analyzer").asString())
         .isEqualTo("0.1.0");
-    assertThat(run.path("versions").path("correlationVersion").asString()).isEqualTo("1");
-    assertThat(run.path("versions").path("flowBuilderVersion").asString()).isEqualTo("1");
+    assertThat(run.path("versions").path("correlationVersion").asString()).isEqualTo("2");
+    assertThat(run.path("versions").path("flowBuilderVersion").asString()).isEqualTo("2");
     assertThat(run.path("versions").path("rulesetVersion").isNull()).isTrue();
     assertThat(run.path("summary").path("nodes").asInt()).isEqualTo(14);
     assertThat(run.path("summary").path("edges").asInt()).isEqualTo(10);
@@ -478,7 +549,7 @@ class ApiIntegrationTest {
     assertThat(flowKey).startsWith("flow:backend:");
     assertThat(flow.path("entryNodeKey").asString()).isEqualTo(NODE_ENDPOINT);
     assertThat(flow.path("scope").asString()).isEqualTo("backend");
-    assertThat(flow.path("builderVersion").asString()).isEqualTo("1");
+    assertThat(flow.path("builderVersion").asString()).isEqualTo("2");
     assertThat(flow.path("truncated").asBoolean()).isFalse();
     assertThat(flow.path("stepCount").asInt()).isEqualTo(8);
     assertThat(flow.path("entryNode").path("key").asString()).isEqualTo(NODE_ENDPOINT);
@@ -492,7 +563,7 @@ class ApiIntegrationTest {
     assertThat(detail.path("key").asString()).isEqualTo(flowKey);
     assertThat(detail.path("entryNodeKey").asString()).isEqualTo(NODE_ENDPOINT);
     assertThat(detail.path("scope").asString()).isEqualTo("backend");
-    assertThat(detail.path("builderVersion").asString()).isEqualTo("1");
+    assertThat(detail.path("builderVersion").asString()).isEqualTo("2");
     assertThat(detail.path("truncated").asBoolean()).isFalse();
     assertThat(detail.path("stepCount").asInt()).isEqualTo(8);
     assertThat(detail.path("entryNode").path("key").asString()).isEqualTo(NODE_ENDPOINT);
@@ -878,6 +949,18 @@ class ApiIntegrationTest {
   private static String fixtureFactsJson() throws Exception {
     return Files.readString(
         Path.of("src/test/resources/fixtures/facts/backend-fixture.json"),
+        StandardCharsets.UTF_8);
+  }
+
+  private static String multiBackendFactsJson() throws Exception {
+    return Files.readString(
+        Path.of("src/test/resources/fixtures/facts/backend-multi-fixture.json"),
+        StandardCharsets.UTF_8);
+  }
+
+  private static String frontendFactsJson() throws Exception {
+    return Files.readString(
+        Path.of("src/test/resources/fixtures/facts/frontend-fixture.json"),
         StandardCharsets.UTF_8);
   }
 

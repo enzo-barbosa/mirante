@@ -9,6 +9,7 @@ import com.mirante.ingestion.SnapshotIngestionService;
 import com.mirante.persistence.StorageException;
 import com.mirante.persistence.entity.Snapshot;
 import com.mirante.persistence.repository.SnapshotRepository;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ public class RunExecutionService {
   private final SnapshotIngestionService zipIngestion;
   private final GitHubIngestionService githubIngestion;
   private final WorkerProcessRunner workerProcess;
+  private final TsWorkerProcessRunner tsWorkerProcess;
   private final AnalysisPipelineService pipeline;
   private final ModelPublicationService publication;
 
@@ -34,6 +36,7 @@ public class RunExecutionService {
       SnapshotIngestionService zipIngestion,
       GitHubIngestionService githubIngestion,
       WorkerProcessRunner workerProcess,
+      TsWorkerProcessRunner tsWorkerProcess,
       AnalysisPipelineService pipeline,
       ModelPublicationService publication) {
     this.state = state;
@@ -41,6 +44,7 @@ public class RunExecutionService {
     this.zipIngestion = zipIngestion;
     this.githubIngestion = githubIngestion;
     this.workerProcess = workerProcess;
+    this.tsWorkerProcess = tsWorkerProcess;
     this.pipeline = pipeline;
     this.publication = publication;
   }
@@ -79,8 +83,14 @@ public class RunExecutionService {
       state.updateStage(runId, "parsing", 30);
       String factsJson = workerProcess.run(runId, snapshotId, monitor(runId));
       ensureNotCancelled(runId);
+      Optional<String> tsFactsJson =
+          tsWorkerProcess.runIfFrontend(runId, snapshotId, monitor(runId));
+      ensureNotCancelled(runId);
       state.updateStage(runId, "correlating", 55);
-      prepared = pipeline.prepare(runId, factsJson);
+      prepared =
+          tsFactsJson.isPresent()
+              ? pipeline.prepare(runId, factsJson, tsFactsJson.get())
+              : pipeline.prepare(runId, factsJson);
       ensureNotCancelled(runId);
       state.updateStage(runId, "applying_rules", 75);
       ensureNotCancelled(runId);

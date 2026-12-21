@@ -71,6 +71,8 @@ class RunQueueIntegrationTest {
       Path.of("..", "workers", "java", "src", "test", "resources", "fixtures", "spring-demo")
           .toAbsolutePath()
           .normalize();
+  private static final Path TS_CLI =
+      Path.of("..", "workers", "ts", "dist", "cli.js").toAbsolutePath().normalize();
   private static final String COMMIT_SHA = "0123456789abcdef0123456789abcdef01234567";
 
   @TestConfiguration
@@ -86,6 +88,7 @@ class RunQueueIntegrationTest {
   static void properties(DynamicPropertyRegistry registry) {
     PostgresTestSupport.register(registry);
     registry.add("app.worker.java-jar", WORKER_JAR::toString);
+    registry.add("app.worker.ts-cli", TS_CLI::toString);
   }
 
   @LocalServerPort private int port;
@@ -220,6 +223,149 @@ class RunQueueIntegrationTest {
         404,
         "RUN_NOT_FOUND");
     assertThat(queueWorker.processNext()).isFalse();
+  }
+
+  @Test
+  void zipUploadWithFrontendRunsRealTsWorkerAndPublishesCrossStackModel() throws Exception {
+    assertThat(TS_CLI).isRegularFile();
+    TestClient alice = new TestClient();
+    login(alice, "queue-multi-" + UUID.randomUUID() + "@example.com");
+    String csrf = csrf(alice);
+    UUID projectId = createProject(alice, csrf, "Multi-stack");
+
+    byte[] zip = zipWithEntries(frontendEntries(true));
+    HttpResponse<String> upload =
+        alice.uploadZip(projectId, "multi-stack.zip", zip, csrf, true);
+    assertThat(upload.statusCode()).isEqualTo(202);
+    JsonNode submission = json(upload);
+    UUID runId = UUID.fromString(submission.path("runId").asString());
+
+    assertThat(queueWorker.processNext()).isTrue();
+
+    AnalysisRun run = runs.findById(runId).orElseThrow();
+    assertThat(run.status).isEqualTo("succeeded");
+    assertThat(run.stage).isEqualTo("published");
+    assertThat(run.versions)
+        .containsEntry("correlationVersion", "2")
+        .containsEntry("flowBuilderVersion", "2");
+    Map<?, ?> adapters = (Map<?, ?>) run.versions.get("adapters");
+    assertThat(adapters.get("java-analyzer")).isEqualTo("0.1.0");
+    assertThat(adapters.get("ts-analyzer")).isEqualTo("0.1.0");
+    List<AnalysisArtifact> storedArtifacts =
+        artifacts.findByRunIdOrderByKindAscProducerIdAsc(runId);
+    assertThat(storedArtifacts)
+        .extracting(artifact -> artifact.producerId)
+        .containsExactly("java-analyzer", "ts-analyzer");
+    assertThat(storedArtifacts.get(1).relPath)
+        .isEqualTo("runs/" + runId + "/facts/ts-analyzer-0.1.0.json");
+    JsonNode tsFacts =
+        objectMapper.readTree(
+            new String(
+                storage.readArtifact(storedArtifacts.get(1).relPath), StandardCharsets.UTF_8));
+    assertThat(tsFacts.path("workerId").asString()).isEqualTo("ts-analyzer");
+    assertThat(tsFacts.path("language").asString()).isEqualTo("typescript");
+    assertThat(tsFacts.path("httpCalls").size()).isEqualTo(5);
+    assertThat(storage.workerTempDirectory(runId)).doesNotExist();
+
+    JsonNode summary = json(alice.get("/api/runs/" + runId));
+    assertThat(summary.path("summary").path("flows").asInt()).isEqualTo(8);
+    JsonNode metrics = summary.path("coverage").path("metrics");
+    assertThat(metrics.path("model.nodes").asInt()).isGreaterThan(60);
+    assertThat(metrics.path("model.edges.renders").asInt()).isEqualTo(1);
+    assertThat(metrics.path("model.edges.http_calls").asInt()).isEqualTo(7);
+    assertThat(metrics.path("worker.typescript.http_calls").asInt()).isEqualTo(5);
+    assertThat(metrics.path("correlation.http_calls").asInt()).isEqualTo(5);
+    assertThat(metrics.path("correlation.http_calls_linked").asInt()).isEqualTo(2);
+    assertThat(metrics.path("correlation.http_calls_ambiguous").asInt()).isEqualTo(1);
+    assertThat(metrics.path("correlation.http_calls_unlinked").asInt()).isEqualTo(2);
+
+    JsonNode overview = json(alice.get("/api/runs/" + runId + "/overview"));
+    assertThat(overview.path("modules"))
+        .anySatisfy(
+            module ->
+                assertThat(module.path("key").asString()).isEqualTo("module:frontend:demo-web"));
+    assertThat(overview.path("byLayer").path("frontend.module").asInt()).isEqualTo(1);
+    assertThat(overview.path("byLayer").path("frontend.ui").asInt()).isEqualTo(2);
+    assertThat(overview.path("byLayer").path("frontend.hook").asInt()).isEqualTo(1);
+    assertThat(overview.path("byKind").path("ui_component").asInt()).isEqualTo(2);
+
+    JsonNode flows = json(alice.get("/api/runs/" + runId + "/flows"));
+    assertThat(flows.path("total").asInt()).isEqualTo(8);
+    JsonNode chatFlow = null;
+    for (JsonNode item : flows.path("items")) {
+      assertThat(item.path("scope").asString()).isIn("backend", "e2e");
+      assertThat(item.path("builderVersion").asString()).isEqualTo("2");
+      if ("e2e".equals(item.path("scope").asString())
+          && "ui_component".equals(item.path("entryNode").path("kind").asString())) {
+        chatFlow = item;
+      }
+    }
+    assertThat(chatFlow).isNotNull();
+    String chatFlowKey = chatFlow.path("key").asString();
+    JsonNode detail =
+        json(
+            alice.get(
+                "/api/runs/" + runId + "/flows/detail?key="
+                    + java.net.URLEncoder.encode(chatFlowKey, StandardCharsets.UTF_8)));
+    assertThat(detail.path("scope").asString()).isEqualTo("e2e");
+    assertThat(detail.path("builderVersion").asString()).isEqualTo("2");
+    assertThat(detail.path("entryNode").path("layer").asString()).isEqualTo("frontend.ui");
+    JsonNode steps = detail.path("steps");
+    assertThat(steps.get(0).path("nodeKey").asString()).contains("ChatPanel");
+    assertThat(steps.get(0).path("viaEdge").isNull()).isTrue();
+    boolean hasHttpCall = false;
+    boolean hasUnresolvedLeaf = false;
+    for (JsonNode step : steps) {
+      JsonNode viaEdge = step.path("viaEdge");
+      if (!viaEdge.isNull() && "http_calls".equals(viaEdge.path("kind").asString())) {
+        hasHttpCall = true;
+      }
+      if ("unresolved".equals(step.path("node").path("kind").asString())) {
+        hasUnresolvedLeaf = true;
+      }
+    }
+    assertThat(hasHttpCall).isTrue();
+    assertThat(hasUnresolvedLeaf).isTrue();
+    assertThat(metrics.path("model.flows").asInt()).isEqualTo(8);
+  }
+
+  @Test
+  void frontendWithoutTsconfigRunsTsWorkerAndRecordsDiagnostic() throws Exception {
+    assertThat(TS_CLI).isRegularFile();
+    TestClient alice = new TestClient();
+    login(alice, "queue-multi-notsconfig-" + UUID.randomUUID() + "@example.com");
+    String csrf = csrf(alice);
+    UUID projectId = createProject(alice, csrf, "Frontend sem tsconfig");
+    byte[] zip = zipWithEntries(Map.of("frontend/README.md", "sem tsconfig\n"));
+
+    HttpResponse<String> upload =
+        alice.uploadZip(projectId, "frontend-notsconfig.zip", zip, csrf, true);
+    assertThat(upload.statusCode()).isEqualTo(202);
+    UUID runId = UUID.fromString(json(upload).path("runId").asString());
+
+    assertThat(queueWorker.processNext()).isTrue();
+
+    AnalysisRun run = runs.findById(runId).orElseThrow();
+    assertThat(run.status).isEqualTo("succeeded");
+    Map<?, ?> adapters = (Map<?, ?>) run.versions.get("adapters");
+    assertThat(adapters.get("java-analyzer")).isEqualTo("0.1.0");
+    assertThat(adapters.get("ts-analyzer")).isEqualTo("0.1.0");
+    assertThat(artifacts.findByRunIdOrderByKindAscProducerIdAsc(runId)).hasSize(2);
+    assertThat(storage.workerTempDirectory(runId)).doesNotExist();
+    Integer diagnosticCount =
+        jdbc.sql(
+                """
+                SELECT count(*) FROM diagnostic
+                WHERE run_id = :runId AND code = 'TSCONFIG_NOT_FOUND'
+                  AND producer_id = 'ts-analyzer'
+                """)
+            .param("runId", runId)
+            .query(Integer.class)
+            .single();
+    assertThat(diagnosticCount).isEqualTo(1);
+    JsonNode summary = json(alice.get("/api/runs/" + runId));
+    assertThat(summary.path("coverage").path("metrics").path("correlation.http_calls").asInt())
+        .isZero();
   }
 
   @Test
@@ -533,19 +679,90 @@ class RunQueueIntegrationTest {
   }
 
   private byte[] zipFixture() throws IOException {
+    return zipWithEntries(Map.of());
+  }
+
+  private byte[] zipWithEntries(Map<String, String> extraEntries) throws IOException {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     try (ZipArchiveOutputStream out = new ZipArchiveOutputStream(bytes)) {
       out.setEncoding(StandardCharsets.UTF_8.name());
       for (Path file : fixtureFiles()) {
-        String name = FIXTURE.relativize(file).toString().replace('\\', '/');
-        ZipArchiveEntry entry = new ZipArchiveEntry(name);
-        entry.setUnixMode(0100644);
-        out.putArchiveEntry(entry);
-        out.write(Files.readAllBytes(file));
-        out.closeArchiveEntry();
+        writeZipEntry(out, FIXTURE.relativize(file).toString(), Files.readAllBytes(file));
+      }
+      for (Map.Entry<String, String> extra : extraEntries.entrySet()) {
+        writeZipEntry(out, extra.getKey(), extra.getValue().getBytes(StandardCharsets.UTF_8));
       }
     }
     return bytes.toByteArray();
+  }
+
+  private static void writeZipEntry(ZipArchiveOutputStream out, String name, byte[] data)
+      throws IOException {
+    ZipArchiveEntry entry = new ZipArchiveEntry(name.replace('\\', '/'));
+    entry.setUnixMode(0100644);
+    out.putArchiveEntry(entry);
+    out.write(data);
+    out.closeArchiveEntry();
+  }
+
+  private static Map<String, String> frontendEntries(boolean withTsconfig) {
+    Map<String, String> files = new java.util.LinkedHashMap<>();
+    if (withTsconfig) {
+      files.put(
+          "frontend/tsconfig.json",
+          """
+          {
+            "compilerOptions": {
+              "target": "ES2022",
+              "module": "ESNext",
+              "moduleResolution": "Bundler",
+              "jsx": "react-jsx",
+              "strict": true
+            },
+            "include": ["src"]
+          }
+          """);
+    }
+    files.put("frontend/package.json", "{\"name\":\"demo-web\"}\n");
+    files.put(
+        "frontend/src/lib/api.ts",
+        "import axios from 'axios'\nexport const api = axios.create({ baseURL: '' })\n");
+    files.put(
+        "frontend/src/components/Button.tsx",
+        "export function Button() { return <button type=\"button\">ok</button> }\n");
+    files.put(
+        "frontend/src/components/ChatPanel.tsx",
+        """
+        import { api } from '../lib/api'
+        import { Button } from './Button'
+
+        export function ChatPanel({ id, method, path }: { id: string; method: string; path: string }) {
+          const load = () => api.get(`/api/chats/${id}`)
+          const change = () => fetch('/api/chats/status', { method })
+          const missing = () => fetch('/api/missing')
+          const dynamic = () => fetch(path)
+          return (
+            <section>
+              <Button />
+              <button type="button" onClick={() => void load()}>Abrir</button>
+              <button type="button" onClick={() => void change()}>Alterar</button>
+              <button type="button" onClick={() => void missing()}>Faltar</button>
+              <button type="button" onClick={() => void dynamic()}>Dinâmico</button>
+            </section>
+          )
+        }
+        """);
+    files.put(
+        "frontend/src/hooks/useChat.ts",
+        """
+        import { api } from '../lib/api'
+
+        export function useChat() {
+          const send = (text: string) => api.post('/api/chats/messages', { text })
+          return { send }
+        }
+        """);
+    return files;
   }
 
   private byte[] tarGzFixture() throws IOException {
