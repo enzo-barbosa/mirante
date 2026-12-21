@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { FLOW_KEY, RUN_ID, mockApi } from './fixtures'
+import { E2E_FLOW_KEY, FLOW_KEY, RUN_ID, mockApi } from './fixtures'
 
 test('jornada: login local → projeto → visão geral → fluxo → passo → evidência', async ({
   page,
@@ -20,6 +20,9 @@ test('jornada: login local → projeto → visão geral → fluxo → passo → 
 
   await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible()
   await expect(page.getByText('Cobertura da análise')).toBeVisible()
+  await expect(page.getByText('Chamadas HTTP ambíguas')).toBeVisible()
+  await expect(page.getByText('Chamadas HTTP não vinculadas')).toBeVisible()
+  await expect(page.getByText('Componentes de UI')).toBeVisible()
   await expect(page.getByText(/escreve \(writes\) ×2/)).toBeVisible()
 
   await page.getByRole('link', { name: 'Fluxos' }).click()
@@ -51,6 +54,22 @@ test('jornada: login local → projeto → visão geral → fluxo → passo → 
   expect(url.searchParams.get('flow')).toBe(FLOW_KEY)
   expect(url.searchParams.get('step')).toBe('s4')
   expect(url.searchParams.get('evidence')).toBe('ev-1')
+  expect(api.unexpected).toEqual([])
+})
+
+test('fluxo e2e exibe ponta a ponta, ramo ambíguo e folha unresolved', async ({ page }) => {
+  const api = await mockApi(page, { authenticated: true })
+  await page.goto(`/runs/${RUN_ID}/flows?flow=${encodeURIComponent(E2E_FLOW_KEY)}`)
+
+  await expect(page.getByRole('heading', { name: 'OrderCard' })).toBeVisible()
+  await expect(page.getByText('Fluxo Ponta a ponta')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'DAG do fluxo OrderCard' })).toBeVisible()
+  const stepList = page.getByRole('list', { name: 'Lista textual ordenada do fluxo' })
+  await expect(stepList.getByRole('listitem')).toHaveCount(3)
+  await expect(stepList.getByText(/Via http_calls · inferida/)).toBeVisible()
+  await expect(stepList.getByText(/Via http_calls · direta/)).toBeVisible()
+  await expect(stepList.getByText(/ramificação 1/)).toBeVisible()
+  await expect(stepList.getByText(/GET \/api\/missing/)).toBeVisible()
   expect(api.unexpected).toEqual([])
 })
 
