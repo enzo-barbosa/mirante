@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowDetail, FlowStepView } from '../api/client'
+import { indexFindings } from './findingsModel'
 import { buildFlowGraph, flowEdgeLabel, flowStepBadge } from './flowModel'
 
 const STEP_KEYS = {
@@ -175,6 +176,49 @@ describe('flowModel', () => {
       kind: 'cycle',
       tone: 'cycle',
     })
+  })
+
+  it('marca passos com badge de achados por nó/aresta sem duplicar achado', () => {
+    const index = indexFindings([
+      {
+        key: 'finding:PERF-001:a',
+        ruleId: 'PERF-001',
+        ruleVersion: '1',
+        category: 'risk_pattern',
+        confidence: 'high',
+        title: 't',
+        summary: 's',
+        anchors: { nodeKeys: [STEP_KEYS.primary], edgeKeys: ['edge:1'], flowKeys: ['flow:backend:abc'] },
+        evidenceIds: ['ev-1'],
+        assumptions: [],
+        verification: ['v'],
+        recommendation: { action: 'a', expectedBenefit: 'b', risks: [] },
+        refutation: [],
+        inputs: {},
+      },
+      {
+        key: 'finding:PERF-002:b',
+        ruleId: 'PERF-002',
+        ruleVersion: '1',
+        category: 'risk_pattern',
+        confidence: 'medium',
+        title: 't2',
+        summary: 's2',
+        anchors: { nodeKeys: [STEP_KEYS.external], edgeKeys: [], flowKeys: [] },
+        evidenceIds: ['ev-2'],
+        assumptions: [],
+        verification: ['v'],
+        recommendation: { action: 'a', expectedBenefit: 'b', risks: [] },
+        refutation: [],
+        inputs: {},
+      },
+    ])
+    const graph = buildFlowGraph(DETAIL, null, index)
+    expect(graph.nodes[1].data.findingBadge).toBe('1 achado')
+    expect(graph.nodes[2].data.findingBadge).toBeNull()
+    expect(graph.nodes[4].data.findingBadge).toBe('1 achado')
+    expect(graph.edges[0].data.findingBadge).toBe('1 achado')
+    expect(graph.edges[1].data.findingBadge).toBeNull()
   })
 
   it('inclui passo de ciclo sem viaEdge como relação de ciclo', () => {

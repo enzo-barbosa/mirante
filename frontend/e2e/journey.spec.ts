@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_FLOW_KEY, FLOW_KEY, RUN_ID, mockApi } from './fixtures'
+import { E2E_FLOW_KEY, FINDING_KEY, FLOW_KEY, FLOW_SERVICE, RUN_ID, mockApi } from './fixtures'
 
 test('jornada: login local → projeto → visão geral → fluxo → passo → evidência', async ({
   page,
@@ -27,6 +27,7 @@ test('jornada: login local → projeto → visão geral → fluxo → passo → 
 
   await page.getByRole('link', { name: 'Fluxos' }).click()
   await expect(page.getByRole('heading', { name: 'Fluxos de operação' })).toBeVisible()
+  await expect(page.getByText('2 achados').first()).toBeVisible()
   await page.getByRole('link', { name: `Abrir fluxo POST /api/orders (${FLOW_KEY})` }).click()
 
   await expect(page.getByRole('heading', { name: 'POST /api/orders' })).toBeVisible()
@@ -39,6 +40,7 @@ test('jornada: login local → projeto → visão geral → fluxo → passo → 
   await expect(stepList.getByText(/Via calls · inferida/)).toBeVisible()
   await expect(stepList.getByText(/ciclo → s2/)).toBeVisible()
   await expect(page.getByText(/Fluxo truncado pelo orçamento do builder/)).toBeVisible()
+  await expect(page.locator('.graph-node__finding-badge').first()).toContainText('achado')
 
   await page.getByRole('button', { name: 'Passo s4: place (function)' }).click()
   const panel = page.getByRole('complementary', { name: 'Painel do nó' })
@@ -111,5 +113,56 @@ test('deep link de fluxo restaura painéis, recarrega e mantém foco/teclado na 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
+  expect(api.unexpected).toEqual([])
+})
+test('achados: lista → detalhe → evidência → deep link → âncora de nó', async ({ page }) => {
+  const api = await mockApi(page, { authenticated: true })
+  await page.goto(`/runs/${RUN_ID}/findings`)
+
+  await expect(page.getByRole('heading', { name: 'Achados', exact: true })).toBeVisible()
+  const list = page.getByRole('list', { name: 'Lista de achados' })
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await list.getByRole('link', { name: /Abrir achado Endpoint de coleção/ }).click()
+
+  const detail = page.getByRole('complementary', { name: 'Detalhe do achado' })
+  await expect(detail).toContainText('Endpoint de coleção sem paginação ou limite')
+  await expect(detail).toContainText('Padrão de risco')
+  await expect(detail).toContainText('Confiança Alta')
+  await expect(detail).toContainText('O endpoint expõe uma coleção sem parâmetro de paginação/limite.')
+  await expect(detail).toContainText('Meça volume, tempo e tamanho da resposta')
+  await expect(detail).toContainText('Adicionar paginação com limite máximo e ordenação estável.')
+  await expect(detail).toContainText('Mudança de contrato impacta clientes existentes.')
+  await expect(detail).toContainText('Se a tabela tiver tamanho comprovadamente limitado.')
+  await expect(detail).toContainText('endpointKey')
+  await expect(detail.getByRole('link', { name: `Ver fluxo ${FLOW_KEY}` })).toHaveAttribute(
+    'href',
+    `/runs/${RUN_ID}/flows?flow=${encodeURIComponent(FLOW_KEY)}`,
+  )
+  let url = new URL(page.url())
+  expect(url.pathname).toBe(`/runs/${RUN_ID}/findings`)
+  expect(url.searchParams.get('finding')).toBe(FINDING_KEY)
+
+  await detail.getByRole('button', { name: 'Ver trecho da evidência ev-1' }).click()
+  const drawer = page.getByRole('complementary', { name: 'Gaveta de evidência' })
+  await expect(drawer).toContainText('return repository.save(order);')
+  url = new URL(page.url())
+  expect(url.searchParams.get('evidence')).toBe('ev-1')
+
+  await page.reload()
+  await expect(page.getByRole('complementary', { name: 'Detalhe do achado' })).toContainText(
+    'Endpoint de coleção sem paginação ou limite',
+  )
+  await expect(page.getByRole('complementary', { name: 'Gaveta de evidência' })).toContainText(
+    'return repository.save(order);',
+  )
+
+  await page.getByRole('link', { name: `Ver nó ${FLOW_SERVICE}` }).click()
+  await expect(page).toHaveURL(/\/runs\/11112222-3333-4444-5555-666677778888\/architecture/)
+  await expect(page.getByRole('complementary', { name: 'Painel do nó' })).toContainText(
+    'place',
+  )
+  const panelUrl = new URL(page.url())
+  expect(panelUrl.searchParams.get('view')).toBe('explore')
+  expect(panelUrl.searchParams.get('node')).toBe(FLOW_SERVICE)
   expect(api.unexpected).toEqual([])
 })

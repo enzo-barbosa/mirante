@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Overview, RunSummary } from '../../api/client'
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback'
+import { FindingsBadgeNotice } from '../../components/FindingsBadgeNotice'
 import { GraphCanvas } from '../../components/GraphCanvas'
+import { findingBadgeForNode, indexFindings } from '../../lib/findingsModel'
 import type { GraphEdgeInput } from '../../lib/graphModel'
 import {
   edgeKindLabel,
@@ -11,6 +13,7 @@ import {
   graphNodeFromSummary,
   nodeKindLabel,
 } from '../../lib/graphModel'
+import { useFindings } from '../../lib/useFindings'
 import type { ArchitectureViewProps } from './types'
 
 const COVERAGE_HIGHLIGHTS: Array<[string, string]> = [
@@ -79,6 +82,11 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [reloadToken, setReloadToken] = useState(0)
+  const findingsState = useFindings(runId)
+  const findingsIndex = useMemo(
+    () => indexFindings(findingsState.findings ?? []),
+    [findingsState.findings],
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -132,6 +140,7 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
         {
           badge: `${module.totals.nodes} nós`,
           sublabel: `Módulo · ${module.totals.types} tipos · ${module.totals.functions} funções`,
+          findingBadge: findingBadgeForNode(findingsIndex, module.key),
           selected: query.node === module.key,
         },
       ),
@@ -139,11 +148,12 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
     const destinations = overview.destinations.map((destination) =>
       graphNodeFromSummary(destination, {
         badge: destination.kind === 'table' ? 'Tabela' : 'Externo',
+        findingBadge: findingBadgeForNode(findingsIndex, destination.key),
         selected: query.node === destination.key,
       }),
     )
     return [...modules, ...destinations]
-  }, [overview, query.node])
+  }, [overview, query.node, findingsIndex])
 
   const graphEdges = useMemo<GraphEdgeInput[]>(
     () =>
@@ -157,6 +167,7 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
           tone: edgeTone(edge.kind),
           inferred: false,
           async: false,
+          findingBadge: null,
         },
       })),
     [overview],
@@ -198,6 +209,7 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
           ) : (
             <div className="panel">
               <h3>Mapa agregado</h3>
+              <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
               <GraphCanvas
                 nodes={graphNodes}
                 edges={graphEdges}
@@ -232,7 +244,12 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
                 {overview.modules.map((module) => (
                   <li key={module.key} className="entity-item">
                     <div>
-                      <p className="entity-item__title">{module.name}</p>
+                      <p className="entity-item__title">
+                        {module.name}{' '}
+                        {findingBadgeForNode(findingsIndex, module.key) ? (
+                          <span className="badge">{findingBadgeForNode(findingsIndex, module.key)}</span>
+                        ) : null}
+                      </p>
                       <p className="muted">
                         {module.qualifiedName ?? module.key} · {module.totals.nodes} nós ·{' '}
                         {module.totals.endpoints} endpoints · {module.totals.tables} tabelas ·{' '}
@@ -275,7 +292,14 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
                 {overview.destinations.map((destination) => (
                   <li key={destination.key} className="entity-item">
                     <div>
-                      <p className="entity-item__title">{destination.name}</p>
+                      <p className="entity-item__title">
+                        {destination.name}{' '}
+                        {findingBadgeForNode(findingsIndex, destination.key) ? (
+                          <span className="badge">
+                            {findingBadgeForNode(findingsIndex, destination.key)}
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="muted">
                         {nodeKindLabel(destination.kind)} · {destination.layer ?? 'sem camada'} ·{' '}
                         <span className="code-inline">{destination.key}</span>

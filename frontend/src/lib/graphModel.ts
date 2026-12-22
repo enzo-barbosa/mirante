@@ -8,6 +8,7 @@ export interface GraphNodeData extends Record<string, unknown> {
   sublabel: string
   kind: string
   badge: string | null
+  findingBadge: string | null
   title: string
   unresolved: boolean
   selected: boolean
@@ -28,6 +29,7 @@ export interface GraphEdgeData extends Record<string, unknown> {
   tone: EdgeTone
   inferred: boolean
   async: boolean
+  findingBadge: string | null
 }
 
 export interface GraphEdgeInput {
@@ -133,7 +135,12 @@ export function nodeIcon(kind: string): string {
 
 export function graphNodeFromSummary(
   node: NodeSummary,
-  options: { badge?: string | null; selected?: boolean; sublabel?: string } = {},
+  options: {
+    badge?: string | null
+    findingBadge?: string | null
+    selected?: boolean
+    sublabel?: string
+  } = {},
 ): GraphNodeInput {
   const sublabel =
     options.sublabel ??
@@ -147,6 +154,7 @@ export function graphNodeFromSummary(
       sublabel,
       kind: node.kind,
       badge: options.badge ?? null,
+      findingBadge: options.findingBadge ?? null,
       title: node.qualifiedName ?? node.key,
       unresolved: node.kind === 'unresolved',
       selected: options.selected ?? false,
@@ -156,7 +164,7 @@ export function graphNodeFromSummary(
 
 export function graphEdgeFromSummary(
   edge: Pick<EdgeSummary, 'key' | 'kind' | 'fromKey' | 'toKey' | 'derivation'>,
-  options: { label?: string; async?: boolean } = {},
+  options: { label?: string; async?: boolean; findingBadge?: string | null } = {},
 ): GraphEdgeInput {
   const inferred = edge.derivation === 'inferred'
   const async = options.async ?? false
@@ -172,6 +180,7 @@ export function graphEdgeFromSummary(
       tone: edgeTone(edge.kind),
       inferred,
       async,
+      findingBadge: options.findingBadge ?? null,
     },
   }
 }

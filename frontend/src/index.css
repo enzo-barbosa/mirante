@@ -803,6 +803,21 @@ p {
   color: var(--muted);
 }
 
+.graph-node__finding-badge {
+  flex: 0 0 auto;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--warning);
+  background: #2a2108;
+  color: #fde68a;
+}
+
 .graph-node .react-flow__handle {
   width: 6px;
   height: 6px;
@@ -1184,6 +1199,110 @@ p {
 
 .flow-step__title {
   font-weight: 600;
+}
+
+.flow-step-list > li {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.finding-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.finding-item {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.finding-item:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.finding-item--active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.finding-item__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.finding-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.finding-detail__heading {
+  margin-bottom: 0.75rem;
+}
+
+.finding-detail__heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.finding-detail__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.finding-section {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.finding-section h4 {
+  font-size: 0.92rem;
+  margin-bottom: 0.35rem;
+}
+
+.finding-section h5 {
+  font-size: 0.8rem;
+  margin: 0.55rem 0 0.25rem;
+  color: var(--muted);
+}
+
+.finding-text-list {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.anchor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.anchor-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

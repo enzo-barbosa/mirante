@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback'
+import { FindingsBadgeNotice } from '../../components/FindingsBadgeNotice'
 import { GraphCanvas } from '../../components/GraphCanvas'
 import {
   DEFAULT_NEIGHBOR_LIMIT,
@@ -14,7 +15,9 @@ import {
   mergeExploreGraph,
 } from '../../lib/explore'
 import type { ExploreGraph, ExploreLimit } from '../../lib/explore'
+import { findingBadgeForEdge, findingBadgeForNode, indexFindings } from '../../lib/findingsModel'
 import { derivationLabel } from '../../lib/format'
+import { useFindings } from '../../lib/useFindings'
 import {
   EDGE_KIND_LABELS,
   edgeKindLabel,
@@ -51,6 +54,11 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
   const [limitNotice, setLimitNotice] = useState<ExploreLimit>('none')
   const [lastCappedKey, setLastCappedKey] = useState<string | null>(null)
   const [extended, setExtended] = useState(false)
+  const findingsState = useFindings(runId)
+  const findingsIndex = useMemo(
+    () => indexFindings(findingsState.findings ?? []),
+    [findingsState.findings],
+  )
 
   const commitGraph = (next: ExploreGraph) => {
     graphRef.current = next
@@ -197,9 +205,10 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
         graphNodeFromSummary(node, {
           selected: query.node === node.key,
           badge: query.node === node.key ? 'Selecionado' : null,
+          findingBadge: findingBadgeForNode(findingsIndex, node.key),
         }),
       ),
-    [nodes, query.node],
+    [nodes, query.node, findingsIndex],
   )
   const graphEdges = useMemo<GraphEdgeInput[]>(
     () =>
@@ -212,10 +221,13 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
             toKey: edge.toKey,
             derivation: edge.derivation,
           },
-          { async: edge.attributes.mode === 'async' },
+          {
+            async: edge.attributes.mode === 'async',
+            findingBadge: findingBadgeForEdge(findingsIndex, edge.key),
+          },
         ),
       ),
-    [edges],
+    [edges, findingsIndex],
   )
 
   const selectedNode = nodeKey ? graph.nodes[nodeKey] : undefined
@@ -300,6 +312,7 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
         <>
           <div className="panel">
             <h3>Explorando: {selectedNode?.name ?? nodeKey}</h3>
+            <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
             {limitNotice === 'soft' ? (
               <p className="notice" role="status">
                 Limite inicial de {EXPLORE_SOFT_NODE_LIMIT} nós / 300 relações atingido. Amplie o
@@ -373,7 +386,10 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
                   <div>
                     <p className="entity-item__title">
                       {node.name}{' '}
-                      {query.node === node.key ? <span className="badge">Selecionado</span> : null}
+                      {query.node === node.key ? <span className="badge">Selecionado</span> : null}{' '}
+                      {findingBadgeForNode(findingsIndex, node.key) ? (
+                        <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
+                      ) : null}
                     </p>
                     <p className="muted">
                       {nodeKindLabel(node.kind)} · {node.layer ?? 'sem camada'} ·{' '}
@@ -425,6 +441,12 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
                       <span className="code-inline">({edge.kind})</span> ·{' '}
                       {derivationLabel(edge.derivation)}
                       {edge.attributes.mode === 'async' ? ' · async' : ''}
+                      {findingBadgeForEdge(findingsIndex, edge.key) ? (
+                        <>
+                          {' '}
+                          <span className="badge">{findingBadgeForEdge(findingsIndex, edge.key)}</span>
+                        </>
+                      ) : null}
                     </p>
                   </li>
                 ))}
