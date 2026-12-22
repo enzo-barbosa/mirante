@@ -89,7 +89,7 @@ Regras:
 - **Categoria** diz o que o achado é: `risk_pattern` (padrão de risco que depende de validação), `structural_fact` (constatação estrutural), `opportunity` (melhoria possível), `hypothesis` (**reservada ao runtime; não emitida no MVP**). **Confiança** (`high`/`medium`/`low`) é a confiabilidade da detecção estática: `low` não emite achado, vira diagnóstico de cobertura.
 - **Sem severidade/impacto numérico no v0:** impacto real só com runtime; a UI não inventa criticidade.
 - `title`, `summary`, `recommendation` são **determinísticos**, em pt-BR, gerados por template da regra. `verification` diz o que medir e o resultado esperado; `refutation` diz o que desfaria o achado; `inputs` registra os fatos usados.
-- **Explicação da IA** é artefato separado (`Explanation`), ligado à análise e às evidências, com versão de modelo/prompt/manifesto de contexto; ela pode detalhar o achado, mas não criá-lo, apagá-lo nem reclassificá-lo.
+- **Explicação da IA** é artefato separado (`Explanation`), ligado à análise e às evidências, com versão de modelo/prompt/manifesto de contexto; ela pode detalhar o achado, mas não criá-lo, apagá-lo nem reclassificá-lo. Contrato em [ia.md](ia.md) e [`Explanation` v0](../../contracts/schemas/ai/v0/explanation.schema.json).
 
 ## 7. Evidência, derivação, confiança e diagnóstico
 
