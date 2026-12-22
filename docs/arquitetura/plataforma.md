@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-21
+atualizado: 2026-12-22
 revisar_quando: mudar autenticação, sessão, CSRF, perfis de login, ownership, API de projetos, fila/worker/estágios/progresso, cancelamento/heartbeat/recuperação, limites/quotas/kill switch/retenção, API de status ou catálogo de erros de plataforma
 ---
 
@@ -158,7 +158,7 @@ Aplicadas nas submissões ZIP e GitHub (após ownership e kill switch) dentro da
 | `app.ingestion.enabled` | `true` | `503 INGESTION_DISABLED` (kill switch; ownership antes; runs já aceitos drenam) |
 
 - **Uso de armazenamento:** soma dos bytes regulares (sem seguir symlinks) em `snapshots/<id>/`, `tmp/ingest` dos snapshots do dono e artefatos de `runs/` referenciados por `analysis_artifact`; ZIP exige `uso + tamanho do upload ≤ limite`, GitHub exige `uso < limite` (tarball só é conhecido após download). Rejeição de ZIP remove o staging já gravado.
-- **Kill switch:** `IngestionAvailability` centraliza a checagem e registra `WARN` sem dados do usuário/payload; `app.ai.enabled` segue reservado/documentado para F7 (não há superfície de IA).
+- **Kill switch:** `IngestionAvailability` centraliza a checagem da ingestão e registra `WARN` sem dados do usuário/payload. O kill switch de IA `app.ai.enabled` (F7b1; default `false`, checado após ownership/validação) responde `503 AI_DISABLED` em `POST /api/runs/{runId}/explanations`; `GET /api/runs/{runId}/ai/status` retorna 200 com `enabled=false` sem chamar provedor; erros/ordem completos em [ia.md §6](ia.md#6-consentimento-quotas-orçamento-e-kill-switch).
 
 ### 6.8 Retenção, limpeza e órfãos (F3e-2)
 
@@ -193,6 +193,7 @@ Envelope `{"error":{"code":"...","message":"..."}}`; mensagens em pt-BR, código
 | 429 | `QUEUE_FULL` | Fila global de runs `queued` atingiu `max-queue-size`. |
 | 409 | `STORAGE_LIMIT_REACHED` | Uso de armazenamento do usuário excederia o teto na submissão. |
 | 503 | `INGESTION_DISABLED` | `app.ingestion.enabled=false` (kill switch) na submissão. |
+| 400/404/409/429/502/503 | erros de IA (`AI_DISABLED`, `AI_CONSENT_REQUIRED`, `AI_QUOTA_EXCEEDED`, `AI_BUDGET_EXCEEDED`, `AI_PROVIDER_FAILED`, `FINDING_NOT_FOUND` etc.) | Contrato e precedência em [ia.md §6–§7](ia.md#6-consentimento-quotas-orçamento-e-kill-switch); auth/CSRF/ownership do dono antecedem a checagem de IA. |
 | 404/409 | `RUN_NOT_FOUND` / `RUN_NOT_SUCCEEDED` / `RUN_NOT_CANCELLABLE` | Contrato de consulta/ownership da F2 documentado em [persistencia.md §7](persistencia.md#7-api-http-de-consulta-f2d-e-status-f3d); `/status` é 200 para o dono em qualquer status; `POST /cancel` retorna `RUN_NOT_FOUND` (404), `RUN_NOT_CANCELLABLE` (409 em succeeded/failed) e 200/202 nos demais (§6.4). |
 | 500 | `INTERNAL_ERROR` | Exceção não tratada; log só com classe/requestId, sem detalhes para o cliente. |
 
