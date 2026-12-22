@@ -56,6 +56,18 @@ app:
     enabled: true
     interval-ms: 3600000
     failed-run-retention: 24h
+  ai:
+    enabled: ${APP_AI_ENABLED:false}
+    base-url: ${APP_AI_BASE_URL:}
+    model: ${APP_AI_MODEL:}
+    api-key: ${APP_AI_API_KEY:}
+    provider-name: ${APP_AI_PROVIDER_NAME:openai-compatible}
+    timeout: ${APP_AI_TIMEOUT:45s}
+    context-token-budget: ${APP_AI_CONTEXT_TOKEN_BUDGET:8000}
+    max-output-tokens: ${APP_AI_MAX_OUTPUT_TOKENS:1500}
+    daily-requests-per-user: ${APP_AI_DAILY_REQUESTS_PER_USER:20}
+    daily-tokens-per-user: ${APP_AI_DAILY_TOKENS_PER_USER:200000}
+    global-monthly-budget-usd: ${APP_AI_GLOBAL_MONTHLY_BUDGET_USD:5}
 
 server:
   port: ${SERVER_PORT:8080}

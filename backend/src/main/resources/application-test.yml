@@ -14,3 +14,5 @@ app:
     enabled: false
   cleanup:
     enabled: false
+  ai:
+    enabled: false
