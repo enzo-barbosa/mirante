@@ -58,7 +58,13 @@ function installFetch(handlers: Handler[]) {
           ? candidate.path === url
           : candidate.path.test(url)),
     )
-    if (!handler) throw new Error(`unexpected ${method} ${url}`)
+    if (!handler) {
+      if (method === 'GET' && /\/api\/runs\/[^/]+\/findings$/.test(url)) {
+        calls.push({ url, method, init })
+        return apiResponse(200, { total: 0, items: [] })
+      }
+      throw new Error(`unexpected ${method} ${url}`)
+    }
     calls.push({ url, method, init })
     return handler.respond(url, init)
   })
@@ -374,6 +380,34 @@ function flowNodeDetail(key: string) {
   })
 }
 
+function findingBody(overrides: Record<string, unknown> = {}) {
+  return {
+    key: 'finding:PERF-004:aaaaaaaaaaaaaaaaaaaaaaaa',
+    ruleId: 'PERF-004',
+    ruleVersion: '1',
+    category: 'risk_pattern',
+    confidence: 'high',
+    title: 'Endpoint de coleção sem paginação ou limite',
+    summary: 'O endpoint GET /api/orders lê orders sem limite demonstrável.',
+    anchors: {
+      nodeKeys: [FLOW_ENTRY, FLOW_SERVICE],
+      edgeKeys: ['edge:calls:2'],
+      flowKeys: [FLOW_KEY],
+    },
+    evidenceIds: ['ev-1'],
+    assumptions: ['O endpoint expõe coleção sem paginação.'],
+    verification: ['Medir volume e tempo da resposta.'],
+    recommendation: {
+      action: 'Adicionar paginação com limite máximo.',
+      expectedBenefit: 'Controlar volume lido e transferido.',
+      risks: ['Mudança de contrato impacta clientes.'],
+    },
+    refutation: ['Se a tabela tiver tamanho limitado.'],
+    inputs: { endpointKey: FLOW_ENTRY, reads: [{ edgeKey: 'edge:reads:1' }] },
+    ...overrides,
+  }
+}
+
 function snippetBody() {
   return {
     evidenceId: 'ev-1',
@@ -635,7 +669,7 @@ describe('App', () => {
     expect(screen.getByText('Concluída', { selector: '.badge' })).toBeInTheDocument()
     expect(window.location.pathname).toBe(`/runs/${runId}/architecture`)
     fireEvent.click(screen.getByRole('link', { name: 'Achados' }))
-    expect(await screen.findByText(/Nenhum achado ainda/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nenhum achado determinístico publicado nesta análise/)).toBeInTheDocument()
     expect(window.location.pathname).toBe(`/runs/${runId}/findings`)
   })
 
@@ -722,7 +756,9 @@ describe('App', () => {
       screen.getByText('Os fluxos ficarão disponíveis quando a análise concluir.'),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Achados' }))
-    expect(await screen.findByText(/Nenhum achado ainda/)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Os achados ficarão disponíveis quando a análise concluir.'),
+    ).toBeInTheDocument()
     expect(window.location.pathname).toBe(`/runs/${runId}/findings`)
   })
 
@@ -1830,5 +1866,233 @@ describe('App', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
     expect(calls).toBe(2)
+  })
+  it('achados lista, detalha, abre evidência e preserva deep link', async () => {
+    const first = findingBody()
+    const second = findingBody({
+      key: 'finding:PERF-003:bbbbbbbbbbbbbbbbbbbbbbbb',
+      ruleId: 'PERF-003',
+      category: 'opportunity',
+      confidence: 'medium',
+      title: 'Chamadas independentes em sequência',
+      summary: 'Duas chamadas independentes podem ser combinadas.',
+      anchors: { nodeKeys: [PLACE_SERVICE], edgeKeys: [], flowKeys: [] },
+      evidenceIds: ['ev-1'],
+      assumptions: ['Premissa da segunda.'],
+      verification: ['Verificar a segunda.'],
+      recommendation: {
+        action: 'Combinar chamadas.',
+        expectedBenefit: 'Menor latência.',
+        risks: ['Concorrência.'],
+      },
+      refutation: ['Dependência de ordem.'],
+      inputs: { callerKey: PLACE_SERVICE },
+    })
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/findings`,
+        respond: () => apiResponse(200, { total: 2, items: [first, second] }),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/evidence/ev-1/snippet`,
+        respond: () => apiResponse(200, snippetBody()),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/findings`)
+
+    expect(await screen.findByRole('heading', { name: 'Achados' })).toBeInTheDocument()
+    expect(await screen.findByText('Achados publicados (2)')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Abrir achado Endpoint de coleção/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Abrir achado Chamadas independentes/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: /Abrir achado Endpoint de coleção/ }))
+
+    const detail = await screen.findByRole('complementary', { name: 'Detalhe do achado' })
+    expect(detail).toHaveTextContent('Endpoint de coleção sem paginação ou limite')
+    expect(detail).toHaveTextContent('Padrão de risco')
+    expect(detail).toHaveTextContent('Confiança Alta')
+    expect(detail).toHaveTextContent('O endpoint expõe coleção sem paginação.')
+    expect(detail).toHaveTextContent('Medir volume e tempo da resposta.')
+    expect(detail).toHaveTextContent('Adicionar paginação com limite máximo.')
+    expect(detail).toHaveTextContent('Controlar volume lido e transferido.')
+    expect(detail).toHaveTextContent('Mudança de contrato impacta clientes.')
+    expect(detail).toHaveTextContent('Se a tabela tiver tamanho limitado.')
+    expect(detail).toHaveTextContent('endpointKey')
+    const nodeAnchor = within(detail).getByRole('link', { name: `Ver nó ${FLOW_ENTRY}` })
+    expect(nodeAnchor).toHaveAttribute(
+      'href',
+      `/runs/${RUN_ID}/architecture?view=explore&node=${encodeURIComponent(FLOW_ENTRY)}`,
+    )
+    const flowAnchor = within(detail).getByRole('link', { name: `Ver fluxo ${FLOW_KEY}` })
+    expect(flowAnchor).toHaveAttribute(
+      'href',
+      `/runs/${RUN_ID}/flows?flow=${encodeURIComponent(FLOW_KEY)}`,
+    )
+    expect(detail).toHaveTextContent('edge:calls:2')
+
+    fireEvent.click(within(detail).getByRole('button', { name: 'Ver trecho da evidência ev-1' }))
+    const drawer = await screen.findByRole('complementary', { name: 'Gaveta de evidência' })
+    expect(await within(drawer).findByText('return repository.save(order);')).toBeInTheDocument()
+    let params = new URLSearchParams(window.location.search)
+    expect(params.get('finding')).toBe(first.key)
+    expect(params.get('evidence')).toBe('ev-1')
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar evidência' }))
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Gaveta de evidência' })).toBeNull())
+    params = new URLSearchParams(window.location.search)
+    expect(params.get('finding')).toBe(first.key)
+    expect(params.get('evidence')).toBeNull()
+  })
+
+  it('deep link de achado restaura detalhe e evidência; achado desconhecido permite limpar', async () => {
+    const finding = findingBody()
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/findings`,
+        respond: () => apiResponse(200, { total: 1, items: [finding] }),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/evidence/ev-1/snippet`,
+        respond: () => apiResponse(200, snippetBody()),
+      },
+    ])
+
+    renderAt(
+      `/runs/${RUN_ID}/findings?finding=${encodeURIComponent(finding.key)}&evidence=ev-1`,
+    )
+
+    expect(await screen.findByRole('complementary', { name: 'Detalhe do achado' })).toHaveTextContent(
+      'Endpoint de coleção sem paginação ou limite',
+    )
+    expect(await screen.findByRole('complementary', { name: 'Gaveta de evidência' })).toHaveTextContent(
+      'return repository.save(order);',
+    )
+    expect(new URLSearchParams(window.location.search).get('finding')).toBe(finding.key)
+
+    cleanup()
+    renderAt(`/runs/${RUN_ID}/findings?finding=achado-inexistente`)
+    expect(
+      await screen.findByText(/Achado “achado-inexistente” não encontrado nesta análise/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Abrir achado Endpoint de coleção/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar seleção' }))
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  it('achados renderiza dados do servidor como texto puro e trata erro com retry', async () => {
+    const unsafe = findingBody({
+      key: 'finding:TEST:seguro',
+      ruleId: 'PERF-001',
+      title: '<script>alert("x")</script> título',
+      summary: '<img src=x onerror=alert(1)> resumo',
+      inputs: { note: '<script>input</script>', ok: true },
+    })
+    let calls = 0
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/findings`,
+        respond: () => {
+          calls += 1
+          if (calls === 1) {
+            return apiResponse(500, { error: { code: 'INTERNAL_ERROR', message: 'Falha' } })
+          }
+          return apiResponse(200, { total: 1, items: [unsafe] })
+        },
+      },
+    ])
+    const { container } = renderAt(`/runs/${RUN_ID}/findings?finding=${encodeURIComponent(unsafe.key)}`)
+    await waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect((await screen.findAllByText('<script>alert("x")</script> título')).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('link', { name: /Abrir achado/ }))
+    expect(await screen.findByRole('complementary', { name: 'Detalhe do achado' })).toHaveTextContent(
+      '<img src=x onerror=alert(1)> resumo',
+    )
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('visão geral exibe badge de achado no nó do grafo sem sobrescrever o badge existente', async () => {
+    const finding = findingBody({
+      anchors: {
+        nodeKeys: [TABLE_KEY],
+        edgeKeys: [],
+        flowKeys: [],
+      },
+    })
+    installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}`,
+        respond: () =>
+          apiResponse(200, {
+            runId: RUN_ID,
+            status: 'succeeded',
+            stage: 'published',
+            progress: 100,
+            versions: { modelVersion: 'v0' },
+            summary: { nodes: 14 },
+            coverage: { metrics: { 'model.nodes': 14, 'model.findings': 1 } },
+          }),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/overview`,
+        respond: () =>
+          apiResponse(
+            200,
+            moduleMapBody({
+              modules: [],
+              totals: totals({ nodes: 14 }),
+              byKind: {},
+              byLayer: {},
+              destinations: [nodeSummary({ key: TABLE_KEY, kind: 'table', name: 'orders', layer: 'backend.table' })],
+              destinationsTruncated: false,
+              aggregatedEdges: [],
+              aggregatedEdgesTruncated: false,
+            }),
+          ),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/findings`,
+        respond: () => apiResponse(200, { total: 1, items: [finding] }),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/architecture`)
+    expect(await screen.findByRole('region', { name: 'Mapa agregado de módulos e destinos' })).toBeInTheDocument()
+    expect((await screen.findAllByText('1 achado')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Tabela')).toBeInTheDocument()
   })
 })

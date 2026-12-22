@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import type { FlowDetail, FlowSummary, Flows } from '../../api/client'
 import { EvidenceDrawer } from '../../components/EvidenceDrawer'
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback'
+import { FindingsBadgeNotice } from '../../components/FindingsBadgeNotice'
 import { GraphCanvas } from '../../components/GraphCanvas'
 import { NodePanel } from '../../components/NodePanel'
 import {
@@ -10,10 +11,12 @@ import {
   defaultArchitectureQuery,
 } from '../../lib/architectureQuery'
 import { buildFlowGraph, flowStepBadge } from '../../lib/flowModel'
+import { findingBadgeForFlow, findingBadgeLabel, indexFindings, stepFindingCount } from '../../lib/findingsModel'
 import { defaultFlowsQuery, flowsPath, parseFlowsQuery } from '../../lib/flowsQuery'
 import { derivationLabel } from '../../lib/format'
 import { Link, useRouter } from '../../lib/router'
 import type { FlowsQuery } from '../../lib/flowsQuery'
+import { useFindings } from '../../lib/useFindings'
 
 const SCOPE_LABELS: Record<string, string> = {
   backend: 'Backend',
@@ -35,6 +38,11 @@ export function FlowsView({ runId }: { runId: string }) {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<unknown>(null)
   const [detailReloadToken, setDetailReloadToken] = useState(0)
+  const findingsState = useFindings(runId)
+  const findingsIndex = useMemo(
+    () => indexFindings(findingsState.findings ?? []),
+    [findingsState.findings],
+  )
 
   const onNavigate = (patch: Partial<FlowsQuery>) => {
     navigate(flowsPath(runId, { ...query, ...patch }))
@@ -98,8 +106,11 @@ export function FlowsView({ runId }: { runId: string }) {
   }, [detail, query.step])
   const stepNotFound = Boolean(detail && query.step && !selectedStep)
   const flowGraph = useMemo(
-    () => (detail ? buildFlowGraph(detail, selectedStep?.stepKey ?? null) : { nodes: [], edges: [] }),
-    [detail, selectedStep],
+    () =>
+      detail
+        ? buildFlowGraph(detail, selectedStep?.stepKey ?? null, findingsIndex)
+        : { nodes: [], edges: [] },
+    [detail, selectedStep, findingsIndex],
   )
   const sideVisible = Boolean(selectedStep || query.evidence)
 
@@ -131,6 +142,7 @@ export function FlowsView({ runId }: { runId: string }) {
             </button>
           </div>
 
+          <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
           <section className="panel" aria-labelledby="flow-list-title">
             <h3 id="flow-list-title">
               Fluxos disponíveis{flows ? ` (${flows.total})` : ''}
@@ -153,6 +165,7 @@ export function FlowsView({ runId }: { runId: string }) {
                     runId={runId}
                     flow={flow}
                     active={query.flow === flow.key}
+                    findingBadge={findingBadgeForFlow(findingsIndex, flow.key)}
                   />
                 ))}
               </ul>
@@ -267,6 +280,15 @@ export function FlowsView({ runId }: { runId: string }) {
                               {step.node.qualifiedName ?? step.node.key}
                             </span>
                           </button>
+                          {findingBadgeLabel(
+                            stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
+                          ) ? (
+                            <span className="badge">
+                              {findingBadgeLabel(
+                                stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
+                              )}
+                            </span>
+                          ) : null}
                         </li>
                       )
                     })}
@@ -315,10 +337,12 @@ function FlowListItem({
   runId,
   flow,
   active,
+  findingBadge,
 }: {
   runId: string
   flow: FlowSummary
   active: boolean
+  findingBadge: string | null
 }) {
   return (
     <li>
@@ -336,6 +360,11 @@ function FlowListItem({
           {flow.truncated ? ' · truncado' : ''}
         </span>
       </Link>
+      {findingBadge ? (
+        <span className="badge" aria-label={`${findingBadge} neste fluxo`}>
+          {findingBadge}
+        </span>
+      ) : null}
     </li>
   )
 }

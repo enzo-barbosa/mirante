@@ -12,6 +12,8 @@ export const FLOW_CONTROLLER =
 export const FLOW_SERVICE = 'function:java:com.example.shop.service.OrderService#place(Order)'
 export const FLOW_UNRESOLVED = 'unresolved:java:dynamic:0123456789abcdef'
 export const FLOW_EXTERNAL = 'external_service:http:https://payments.example.com'
+export const FINDING_KEY = 'finding:PERF-004:0123456789abcdef01234567'
+export const FINDING_KEY_2 = 'finding:PERF-003:89abcdef0123456789abcdef'
 const PLACE_SERVICE = 'function:java:com.example.shop.service.OrderService#place(Order)'
 const TABLE_KEY = 'table:postgres:public.orders'
 const EVIDENCE_PATH = 'src/main/java/com/example/shop/service/OrderService.java'
@@ -87,7 +89,7 @@ const RUN_SUMMARY = {
       'correlation.http_calls_linked': 0,
       'correlation.http_calls_ambiguous': 1,
       'correlation.http_calls_unlinked': 1,
-      'model.findings': 0,
+      'model.findings': 2,
     },
   },
 }
@@ -433,6 +435,59 @@ const SNIPPET = {
   ],
 }
 
+const FINDINGS = [
+  {
+    key: FINDING_KEY,
+    ruleId: 'PERF-004',
+    ruleVersion: '1',
+    category: 'risk_pattern',
+    confidence: 'high',
+    title: 'Endpoint de coleção sem paginação ou limite',
+    summary:
+      'O endpoint POST /api/orders retorna uma coleção e lê orders sem paginação ou limite demonstrável no fluxo analisado.',
+    anchors: {
+      nodeKeys: [FLOW_ENTRY, FLOW_SERVICE],
+      edgeKeys: ['edge:calls:2'],
+      flowKeys: [FLOW_KEY],
+    },
+    evidenceIds: ['ev-1'],
+    assumptions: ['O endpoint expõe uma coleção sem parâmetro de paginação/limite.'],
+    verification: ['Meça volume, tempo e tamanho da resposta com um volume representativo.'],
+    recommendation: {
+      action: 'Adicionar paginação com limite máximo e ordenação estável.',
+      expectedBenefit: 'Controlar volume lido, serializado e transferido por requisição.',
+      risks: ['Mudança de contrato impacta clientes existentes.'],
+    },
+    refutation: ['Se a tabela tiver tamanho comprovadamente limitado.'],
+    inputs: { endpointKey: FLOW_ENTRY, reads: [{ edgeKey: 'edge:reads:1' }] },
+  },
+  {
+    key: FINDING_KEY_2,
+    ruleId: 'PERF-003',
+    ruleVersion: '1',
+    category: 'opportunity',
+    confidence: 'medium',
+    title: 'Chamadas independentes em sequência',
+    summary:
+      'A função place executa duas chamadas independentes em sequência para serviços distintos.',
+    anchors: {
+      nodeKeys: [FLOW_SERVICE],
+      edgeKeys: ['edge:calls:2'],
+      flowKeys: [FLOW_KEY],
+    },
+    evidenceIds: ['ev-1'],
+    assumptions: ['As chamadas são independentes e idempotentes.'],
+    verification: ['Meça a latência total e compare paralelo/combinação sob carga.'],
+    recommendation: {
+      action: 'Combinar as chamadas em uma única operação ou executá-las em paralelo.',
+      expectedBenefit: 'Reduzir a latência acumulada da sequência.',
+      risks: ['Paralelismo aumenta a concorrência sobre serviços externos.'],
+    },
+    refutation: ['Se as chamadas dependerem de ordem ou estado externo.'],
+    inputs: { callerKey: FLOW_SERVICE },
+  },
+]
+
 const SEARCH_RESULT = {
   q: 'place',
   limit: 10,
@@ -508,6 +563,9 @@ export async function mockApi(
     }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/flows`) {
       return json(route, 200, { total: 2, items: [FLOW_SUMMARY, E2E_SUMMARY] })
+    }
+    if (method === 'GET' && path === `/api/runs/${RUN_ID}/findings`) {
+      return json(route, 200, { total: FINDINGS.length, items: FINDINGS })
     }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/flows/detail`) {
       const key = url.searchParams.get('key')

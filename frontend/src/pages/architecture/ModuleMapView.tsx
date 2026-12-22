@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { ModuleMap, ModuleOverview } from '../../api/client'
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback'
+import { FindingsBadgeNotice } from '../../components/FindingsBadgeNotice'
 import { GraphCanvas } from '../../components/GraphCanvas'
 import { DEFAULT_NEIGHBOR_LIMIT } from '../../lib/architectureQuery'
+import { findingBadgeForEdge, findingBadgeForNode, indexFindings } from '../../lib/findingsModel'
+import { useFindings } from '../../lib/useFindings'
 import {
   edgeKindLabel,
   graphEdgeFromSummary,
@@ -29,6 +32,11 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [reloadToken, setReloadToken] = useState(0)
+  const findingsState = useFindings(runId)
+  const findingsIndex = useMemo(
+    () => indexFindings(findingsState.findings ?? []),
+    [findingsState.findings],
+  )
   const currentLimit = query.limit ?? DEFAULT_NEIGHBOR_LIMIT
 
   useEffect(() => {
@@ -98,6 +106,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
           node.key,
           graphNodeFromSummary(node, {
             badge: group.stereotype === 'unknown' ? null : group.stereotype,
+            findingBadge: findingBadgeForNode(findingsIndex, node.key),
             selected: query.node === node.key,
           }),
         )
@@ -113,6 +122,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
               : node.kind === 'table'
                 ? 'Tabela'
                 : 'Externo',
+          findingBadge: findingBadgeForNode(findingsIndex, node.key),
           selected: query.node === node.key,
         }),
       )
@@ -122,16 +132,22 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
         node.key,
         graphNodeFromSummary(node, {
           badge: 'Função',
+          findingBadge: findingBadgeForNode(findingsIndex, node.key),
           selected: query.node === node.key,
         }),
       )
     }
     return [...byKey.values()]
-  }, [map, query.node])
+  }, [map, query.node, findingsIndex])
 
   const graphEdges = useMemo<GraphEdgeInput[]>(
-    () => (map?.edges ?? []).map((edge) => graphEdgeFromSummary(edge)),
-    [map],
+    () =>
+      (map?.edges ?? []).map((edge) =>
+        graphEdgeFromSummary(edge, {
+          findingBadge: findingBadgeForEdge(findingsIndex, edge.key),
+        }),
+      ),
+    [map, findingsIndex],
   )
 
   const increaseLimit = () => {
@@ -228,6 +244,7 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
       ) : null}
 
       <div className="panel">
+        <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
         <div className="section-heading">
           <h3>Mapa de tipos e entorno</h3>
           <button
@@ -297,7 +314,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                 {group.nodes.map((node) => (
                   <li key={node.key} className="entity-item">
                     <div>
-                      <p className="entity-item__title">{node.name}</p>
+                      <p className="entity-item__title">
+                        {node.name}{' '}
+                        {findingBadgeForNode(findingsIndex, node.key) ? (
+                          <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
+                        ) : null}
+                      </p>
                       <p className="muted">
                         {nodeKindLabel(node.kind)} · {node.qualifiedName ?? node.key}
                       </p>
@@ -370,7 +392,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
               {expanded.items.map((node) => (
                 <li key={node.key} className="entity-item">
                   <div>
-                    <p className="entity-item__title">{node.name}</p>
+                    <p className="entity-item__title">
+                    {node.name}{' '}
+                    {findingBadgeForNode(findingsIndex, node.key) ? (
+                      <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
+                    ) : null}
+                  </p>
                     <p className="muted">
                       {nodeKindLabel(node.kind)} · {node.qualifiedName ?? node.key} ·{' '}
                       {node.layer ?? 'sem camada'}
@@ -412,7 +439,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
             {map.surrounding.map((node) => (
               <li key={node.key} className="entity-item">
                 <div>
-                  <p className="entity-item__title">{node.name}</p>
+                  <p className="entity-item__title">
+                    {node.name}{' '}
+                    {findingBadgeForNode(findingsIndex, node.key) ? (
+                      <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
+                    ) : null}
+                  </p>
                   <p className="muted">
                     {nodeKindLabel(node.kind)} · {node.layer ?? 'sem camada'} ·{' '}
                     <span className="code-inline">{node.key}</span>
@@ -445,6 +477,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                   <span className="code-inline">{shortNodeKey(edge.toKey)}</span> ·{' '}
                   {edgeKindLabel(edge.kind)} <span className="code-inline">({edge.kind})</span> ·{' '}
                   {edge.derivation}
+                  {findingBadgeForEdge(findingsIndex, edge.key) ? (
+                    <>
+                      {' '}
+                      <span className="badge">{findingBadgeForEdge(findingsIndex, edge.key)}</span>
+                    </>
+                  ) : null}
                 </p>
               </li>
             ))}

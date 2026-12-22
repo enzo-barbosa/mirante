@@ -14,6 +14,7 @@ import { Link, runPath, useRouter } from '../lib/router'
 import type { RunSection } from '../lib/router'
 import { ArchitectureView } from './architecture/ArchitectureView'
 import { FlowsView } from './flows/FlowsView'
+import { FindingsView } from './findings/FindingsView'
 
 const STAGE_LABELS: Record<string, string> = {
   queued: 'Na fila',
@@ -230,12 +231,16 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
         )
       ) : null}
       {section === 'findings' ? (
-        <section className="panel" aria-label={SECTION_TITLES[section]}>
-          <h2>{SECTION_TITLES[section]}</h2>
-          <p className="muted">
-            Nenhum achado ainda. O motor de regras determinístico chega na F6.
-          </p>
-        </section>
+        status?.status === 'succeeded' ? (
+          <FindingsView runId={runId} />
+        ) : (
+          <section className="panel" aria-label={SECTION_TITLES[section]}>
+            <h2>{SECTION_TITLES[section]}</h2>
+            <p className="muted">
+              Os achados ficarão disponíveis quando a análise concluir.
+            </p>
+          </section>
+        )
       ) : null}
     </>
   )

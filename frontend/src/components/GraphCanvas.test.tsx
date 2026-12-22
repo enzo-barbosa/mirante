@@ -13,6 +13,7 @@ const NODES: GraphNodeInput[] = [
       sublabel: 'Tipo · backend.service',
       kind: 'type',
       badge: 'service',
+      findingBadge: '1 achado',
       title: 'com.example.OrderService',
       unresolved: false,
       selected: false,
@@ -27,6 +28,7 @@ const NODES: GraphNodeInput[] = [
       sublabel: 'Tabela · backend.table',
       kind: 'table',
       badge: 'Tabela',
+      findingBadge: null,
       title: 'public.orders',
       unresolved: false,
       selected: false,
@@ -45,6 +47,7 @@ const EDGES: GraphEdgeInput[] = [
       tone: 'data',
       inferred: true,
       async: false,
+      findingBadge: null,
     },
   },
 ]
@@ -106,6 +109,8 @@ describe('GraphCanvas', () => {
     expect(screen.queryByRole('status')).toBeNull()
     expect(await screen.findByText('OrderService')).toBeInTheDocument()
     expect(screen.getByText('orders')).toBeInTheDocument()
+    expect(screen.getByText('1 achado')).toBeInTheDocument()
+    expect(screen.getByLabelText('Tipo: OrderService, service, 1 achado')).toBeInTheDocument()
     expect(worker?.terminate).toHaveBeenCalled()
   })
 

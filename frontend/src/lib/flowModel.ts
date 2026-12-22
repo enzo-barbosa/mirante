@@ -1,4 +1,6 @@
 import type { FlowDetail, FlowEdgeSummary, FlowStepView } from '../api/client'
+import { findingBadgeLabel, stepFindingCount } from './findingsModel'
+import type { FindingsIndex } from './findingsModel'
 import {
   GRAPH_NODE_HEIGHT,
   GRAPH_NODE_WIDTH,
@@ -30,23 +32,30 @@ export function flowEdgeLabel(edge: FlowEdgeSummary): string {
 export function buildFlowGraph(
   detail: FlowDetail,
   selectedStepKey: string | null,
+  findingsIndex?: FindingsIndex,
 ): FlowGraphModel {
-  const nodes: GraphNodeInput[] = detail.steps.map((step) => ({
-    id: step.stepKey,
-    width: GRAPH_NODE_WIDTH,
-    height: GRAPH_NODE_HEIGHT,
-    data: {
-      label: step.node.name,
-      sublabel: `${nodeKindLabel(step.node.kind)} · ${step.stepKey} · ${
-        step.node.layer ?? 'sem camada'
-      }`,
-      kind: step.node.kind,
-      badge: flowStepBadge(step),
-      title: `${step.nodeKey} (${step.stepKey})`,
-      unresolved: step.node.kind === 'unresolved',
-      selected: selectedStepKey === step.stepKey,
-    },
-  }))
+  const nodes: GraphNodeInput[] = detail.steps.map((step) => {
+    const findingCount = findingsIndex
+      ? stepFindingCount(findingsIndex, step.nodeKey, step.viaEdge?.key ?? null)
+      : 0
+    return {
+      id: step.stepKey,
+      width: GRAPH_NODE_WIDTH,
+      height: GRAPH_NODE_HEIGHT,
+      data: {
+        label: step.node.name,
+        sublabel: `${nodeKindLabel(step.node.kind)} · ${step.stepKey} · ${
+          step.node.layer ?? 'sem camada'
+        }`,
+        kind: step.node.kind,
+        badge: flowStepBadge(step),
+        findingBadge: findingBadgeLabel(findingCount),
+        title: `${step.nodeKey} (${step.stepKey})`,
+        unresolved: step.node.kind === 'unresolved',
+        selected: selectedStepKey === step.stepKey,
+      },
+    }
+  })
 
   const edges: GraphEdgeInput[] = []
   for (const step of detail.steps) {
@@ -64,6 +73,11 @@ export function buildFlowGraph(
           tone: edgeTone(viaEdge.kind),
           inferred,
           async,
+          findingBadge: findingsIndex
+            ? findingBadgeLabel(
+                findingsIndex.byEdge.get(viaEdge.key)?.size ?? 0,
+              )
+            : null,
         },
       })
     } else if (step.parentStepKey && step.cycleTargetStepKey) {
@@ -77,6 +91,7 @@ export function buildFlowGraph(
           tone: 'cycle',
           inferred: false,
           async: false,
+          findingBadge: null,
         },
       })
     }
@@ -91,6 +106,7 @@ export function buildFlowGraph(
           tone: 'cycle',
           inferred: false,
           async: false,
+          findingBadge: null,
         },
       })
     }

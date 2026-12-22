@@ -32,6 +32,9 @@ function ModelNodeView({ data }: NodeProps<ModelNode>) {
         <span className="graph-node__sublabel">{data.sublabel}</span>
       </span>
       {data.badge ? <span className="graph-node__badge">{data.badge}</span> : null}
+      {data.findingBadge ? (
+        <span className="graph-node__finding-badge">{data.findingBadge}</span>
+      ) : null}
       <Handle type="source" position={Position.Bottom} />
     </div>
   )
@@ -133,18 +136,21 @@ export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanva
     focusable: true,
     ariaLabel: `${nodeKindLabel(node.data.kind)}: ${node.data.label}${
       node.data.badge ? `, ${node.data.badge}` : ''
-    }`,
+    }${node.data.findingBadge ? `, ${node.data.findingBadge}` : ''}`,
   }))
   const flowEdges: ModelEdge[] = layoutEdges
     .filter((edge) => positions[edge.source] && positions[edge.target])
     .map((edge) => {
       const color = edgeColor(edge.data.kind)
+      const label = edge.data.findingBadge
+        ? `${edge.data.label} · ${edge.data.findingBadge}`
+        : edge.data.label
       return {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        label: edge.data.label,
-        ariaLabel: edge.data.label,
+        label,
+        ariaLabel: label,
         style: {
           stroke: color,
           strokeWidth: 1.8,

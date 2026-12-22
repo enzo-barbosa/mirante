@@ -271,6 +271,40 @@ export interface FlowDetail {
   steps: FlowStepView[]
 }
 
+export interface FindingAnchors {
+  nodeKeys: string[]
+  edgeKeys: string[]
+  flowKeys: string[]
+}
+
+export interface FindingRecommendation {
+  action: string
+  expectedBenefit: string
+  risks: string[]
+}
+
+export interface Finding {
+  key: string
+  ruleId: string
+  ruleVersion: string
+  category: string
+  confidence: string
+  title: string
+  summary: string
+  anchors: FindingAnchors
+  evidenceIds: string[]
+  assumptions: string[]
+  verification: string[]
+  recommendation: FindingRecommendation
+  refutation: string[]
+  inputs: Record<string, unknown>
+}
+
+export interface Findings {
+  total: number
+  items: Finding[]
+}
+
 export interface SnippetLine {
   line: number
   text: string
@@ -468,6 +502,8 @@ export const api = {
     ),
   flows: (runId: string, signal?: AbortSignal) =>
     request<Flows>(`/api/runs/${encodeURIComponent(runId)}/flows`, { signal }),
+  findings: (runId: string, signal?: AbortSignal) =>
+    request<Findings>(`/api/runs/${encodeURIComponent(runId)}/findings`, { signal }),
   flowDetail: (runId: string, key: string, signal?: AbortSignal) =>
     request<FlowDetail>(
       withQuery(`/api/runs/${encodeURIComponent(runId)}/flows/detail`, { key }),
