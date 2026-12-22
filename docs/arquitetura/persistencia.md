@@ -2,7 +2,7 @@
 status: ativo
 dono: arquitetura
 atualizado: 2026-12-21
-revisar_quando: mudar schema/migração (contas/sessão V2, content_hash nullable V3, ciclo de vida V4), armazenamento, staging de ingestão, publicação/achados/rulesetVersion, rollback, versões do run, fila/worker/cancelamento/heartbeat/recuperação, limites/quotas/kill switch/retenção, contrato HTTP/limites/erros da API de consulta/status ou a divisão JPA/JdbcClient
+revisar_quando: mudar schema/migração (contas/sessão V2, content_hash nullable V3, ciclo de vida V4, IA V5), armazenamento, staging de ingestão, publicação/achados/rulesetVersion, rollback, versões do run, fila/worker/cancelamento/heartbeat/recuperação, limites/quotas/kill switch/retenção, contrato HTTP/limites/erros da API de consulta/status ou a divisão JPA/JdbcClient
 ---
 
 # Arquitetura — Persistência, publicação e API de consulta
@@ -11,7 +11,7 @@ Dono do contrato de **persistência PostgreSQL 17 + volume, publicação atômic
 
 ## 1. Fronteira
 
-PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em volume local com caminho relativo. Fatos brutos **não** entram como linhas de modelo no banco: ficam em `runs/<runId>/facts/*.json` e seus metadados em `analysis_artifact`. A API HTTP de consulta F2d (§7) exige sessão/ownership desde F3a; ingestão ZIP/GitHub (F3b/F3c), fila/worker com worker Java em subprocesso (F3d), cancelamento/heartbeat/recuperação (F3e-1), quotas/kill switch/retenção/limpeza (F3e-2) e motor de regras/achados (F6b, catálogo em [regras-desempenho.md](regras-desempenho.md)) usam as tabelas e o volume descritos aqui; IA/UI de achados ficam para F7/F6c.
+PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em volume local com caminho relativo. Fatos brutos **não** entram como linhas de modelo no banco: ficam em `runs/<runId>/facts/*.json` e seus metadados em `analysis_artifact`. A API HTTP de consulta F2d (§7) exige sessão/ownership desde F3a; ingestão ZIP/GitHub (F3b/F3c), fila/worker com worker Java em subprocesso (F3d), cancelamento/heartbeat/recuperação (F3e-1), quotas/kill switch/retenção/limpeza (F3e-2) e motor de regras/achados (F6b, catálogo em [regras-desempenho.md](regras-desempenho.md)) usam as tabelas e o volume descritos aqui; a UI de achados (F6c) consome a API de consulta; persistência/rotas da IA ficam na F7b, com contrato em [ia.md](ia.md).
 
 ## 2. Configuração
 
@@ -21,7 +21,7 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Limites/limpeza/kill switch:** `app.limits.*` (runs ativos, fila global, armazenamento), `app.ingestion.enabled` (kill switch), `app.cleanup.*` (retenção de 24 h e scheduler) e o uso de armazenamento/tabelas de retenção estão em [plataforma.md §6.7–§6.8](plataforma.md#67-quotas-armazenamento-e-kill-switch-f3e-2).
 - **Sessão/segurança:** cookie `SESSION` (`HttpOnly`, `SameSite=Lax`, `Secure` fora de `local`/`test`) e CSRF em cookie/header definidos em [plataforma.md](plataforma.md); profiles e credenciais Google via ambiente (nunca em `application*.yml` versionado).
 - **Dependências:** Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`), PostgreSQL JDBC, Spring Data JPA/JDBC (`JdbcClient`), Spring Security/OAuth2 Client e Spring Session JDBC (ADR-0008); Apache Commons Compress 1.28.0 para extração manual de ZIP/tarball (ADR-0009); cliente GitHub com Java 21 `HttpClient` nativo (sem dependência); JUnit/Mockito/AssertJ; Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`) apenas em teste. Sem H2. O gate local e o CI precisam de Docker daemon para os testes de integração; o runner `ubuntu-latest` tem Docker.
-- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2), ≥60% em `com.mirante.api` (F2d), ≥60% em `com.mirante.platform` (F3a), ≥60% em `com.mirante.ingestion` (F3b/F3c) e ≥60% em `com.mirante.queue` (F3d), no gate e CI.
+- **JaCoCo:** `verify` do backend exige ≥70% de linhas no bundle (meta inicial F2), ≥60% em `com.mirante.api` (F2d), ≥60% em `com.mirante.platform` (F3a), ≥60% em `com.mirante.ingestion` (F3b/F3c), ≥60% em `com.mirante.queue` (F3d) e ≥60% em `com.mirante.ai` (F7a), no gate e CI.
 
 ## 3. Esquema (migração `V1__baseline.sql`)
 
@@ -36,6 +36,7 @@ PostgreSQL 17 é o sistema de registro do modelo canônico; arquivos ficam em vo
 - **Contas/sessão (migração `V2__accounts_sessions.sql`, F3a):** `app_user.google_sub` (`text`, unique, nullable para linhas legadas/testes; login sempre grava) e tabelas do Spring Session JDBC `spring_session`/`spring_session_attributes` (PK/unique/FK em cascata e índices por sessão, expiração e principal). `AppUser` mapeia `google_sub`; o schema de autenticação/sessão é descrito em [plataforma.md](plataforma.md).
 - **Ingestão GitHub (migração `V3__github_ingestion.sql`, F3c):** `ALTER TABLE snapshot ALTER COLUMN content_hash DROP NOT NULL` para permitir snapshot `pending` de GitHub antes do download; o hash SHA-256 do tarball é gravado na transição para `ready`. Nenhuma coluna/tabela nova; ZIP continua gravando hash no upload.
 - **Ciclo de vida (migração `V4__run_lifecycle.sql`, F3e-1):** adiciona `cancelled` ao CHECK de `analysis_run.status`, colunas nullable `heartbeat_at` e `cancel_requested_at` e índice `idx_analysis_run_status_finished_at(status, finished_at)` para retenção; `AnalysisRun` mapeia os campos e `AnalysisRunRepository.findByIdForUpdate` usa lock pessimista (`FOR UPDATE`) na publicação. Nenhuma mudança em `snapshot`/modelo.
+- **Camada de IA (migração `V5` prevista na F7b):** `ai_explanation(id uuid PK, run_id uuid → analysis_run ON DELETE CASCADE, kind module|flow|finding, target_key varchar(512), provider, model_id, prompt_version, context_version, context_manifest jsonb, status, body jsonb, input_tokens, output_tokens, cost_micros, created_at, UNIQUE(run_id, kind, target_key, provider, model_id, prompt_version, context_version))` para cache de explicações por alvo/versão (sem pergunta/resposta de pergunta livre); `ai_usage(id uuid PK, user_id uuid → app_user ON DELETE CASCADE, run_id uuid → analysis_run ON DELETE SET NULL, request_kind, provider, model_id, status, prompt_tokens, completion_tokens, total_tokens, cost_micros bigint, created_at)` para quotas/orçamento, sem prompt, pergunta ou resposta. Detalhes de contrato/consentimento/quotas em [ia.md](ia.md); a migração e o código nascem na F7b. Nenhuma alteração em tabelas de modelo/achado.
 
 ## 4. Acesso híbrido
 

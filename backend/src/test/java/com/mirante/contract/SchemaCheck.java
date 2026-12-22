@@ -29,6 +29,10 @@ public final class SchemaCheck {
     return load(Path.of("..", "contracts", "schemas", "facts", "v0", "facts.schema.json"));
   }
 
+  public static SchemaCheck explanation() {
+    return load(Path.of("..", "contracts", "schemas", "ai", "v0", "explanation.schema.json"));
+  }
+
   private static SchemaCheck load(Path path) {
     try {
       return new SchemaCheck(MAPPER.readTree(Files.readString(path)));
@@ -96,6 +100,9 @@ public final class SchemaCheck {
     if (instance.isArray()) {
       if (schema.has("minItems") && instance.size() < schema.get("minItems").asInt()) {
         errors.add(path + ": array menor que minItems");
+      }
+      if (schema.has("maxItems") && instance.size() > schema.get("maxItems").asInt()) {
+        errors.add(path + ": array maior que maxItems");
       }
       if (schema.has("uniqueItems") && schema.get("uniqueItems").asBoolean()) {
         for (int i = 0; i < instance.size(); i++) {

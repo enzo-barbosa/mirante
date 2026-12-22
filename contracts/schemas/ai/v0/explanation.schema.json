@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mirante.local/contracts/schemas/ai/v0/explanation.schema.json",
+  "title": "Explanation v0",
+  "description": "Artefato de explicação da IA, separado do modelo v0. Afirmações só existem com citações validadas de evidências presentes no contexto.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "targetKey",
+    "status",
+    "claims",
+    "gaps",
+    "fallback",
+    "model",
+    "promptVersion",
+    "contextManifest"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "v0" },
+    "kind": { "enum": ["module", "flow", "finding", "question"] },
+    "targetKey": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 },
+    "status": { "enum": ["answered", "insufficient_evidence"] },
+    "claims": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Claim" }
+    },
+    "gaps": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "fallback": { "type": ["string", "null"], "minLength": 1, "maxLength": 120 },
+    "model": { "$ref": "#/$defs/Model" },
+    "promptVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "contextManifest": { "$ref": "#/$defs/ContextManifest" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["kind"],
+        "properties": { "kind": { "const": "question" } }
+      },
+      "then": {
+        "properties": { "targetKey": { "type": "null" } }
+      },
+      "else": {
+        "properties": { "targetKey": { "type": "string", "minLength": 1, "maxLength": 512 } }
+      }
+    },
+    {
+      "if": {
+        "required": ["status"],
+        "properties": { "status": { "const": "insufficient_evidence" } }
+      },
+      "then": {
+        "properties": {
+          "claims": { "type": "array", "maxItems": 0 },
+          "fallback": { "const": "não há evidência na análise" }
+        }
+      },
+      "else": {
+        "properties": {
+          "claims": { "type": "array", "minItems": 1, "maxItems": 20 },
+          "fallback": { "type": "null" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "citations"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Citation" }
+        }
+      }
+    },
+    "Citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidenceId", "quote"],
+      "properties": {
+        "evidenceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quote": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
+    "Model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "modelId"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "ContextManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "kind",
+        "targetKey",
+        "contextVersion",
+        "nodeKeys",
+        "edgeKeys",
+        "flowKeys",
+        "findingKeys",
+        "evidenceIds",
+        "estimatedTokens",
+        "tokenBudget",
+        "truncated",
+        "redactions",
+        "omittedEvidence"
+      ],
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kind": { "enum": ["module", "flow", "finding", "question"] },
+        "targetKey": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 },
+        "contextVersion": { "const": "1" },
+        "nodeKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "edgeKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "flowKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "findingKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "estimatedTokens": { "type": "integer", "minimum": 0 },
+        "tokenBudget": { "type": "integer", "minimum": 1 },
+        "truncated": { "type": "boolean" },
+        "redactions": { "type": "integer", "minimum": 0 },
+        "omittedEvidence": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}
