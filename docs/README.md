@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: documentacao
-atualizado: 2026-12-21
+atualizado: 2026-12-23
 revisar_quando: um documento dono nascer, morrer ou um fato mudar de dono
 ---
 

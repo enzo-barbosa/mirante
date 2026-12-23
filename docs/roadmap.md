@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: roadmap
-atualizado: 2026-12-19
+atualizado: 2026-12-23
 revisar_quando: mudar a ordem, o escopo ou os critérios de saída de uma fase
 ---
 

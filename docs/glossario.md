@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: glossario
-atualizado: 2026-12-21
+atualizado: 2026-12-23
 revisar_quando: um termo canônico novo nascer ou um termo mudar de nome/definição
 ---
 
