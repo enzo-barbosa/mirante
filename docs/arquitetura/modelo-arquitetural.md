@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-19
+atualizado: 2026-12-23
 revisar_quando: um kind, relação, campo de fluxo/achado/evidência ou nível de confiança mudar; nova versão de schema
 ---
 
@@ -25,7 +25,7 @@ Visões por nível = projeções do modelo · Fluxos = DAG derivado e cacheado
 
 ## 2. Identidade e chaves
 
-- Todo nó tem `key` determinística e estável ao longo do tempo, com o formato conceitual `<kind>:<escopo>:<identidade>`; exemplos ilustrativos (o formato canônico por adapter nasce em `analisadores.md`, F2): `type:java:com.editais.service.ChatService`, `function:java:com.editais.service.ChatService#enviar(java.lang.Long)`, `ui_component:ts:frontend/src/pages/Chat.tsx#Chat`, `endpoint:http:POST:/api/conversas/{id}/mensagens`, `table:postgres:public.edital`, `module:maven:backend`.
+- Todo nó tem `key` determinística e estável ao longo do tempo, com o formato conceitual `<kind>:<escopo>:<identidade>`; exemplos ilustrativos (o formato canônico por adapter nasce em `analisadores.md`, F2): `type:java:com.editais.service.ChatService`, `function:java:com.editais.service.ChatService#enviar(java.lang.Long)`, `ui_component:ts:frontend/src/pages/Chat.tsx#Chat`, `endpoint:http:POST:/api/conversas/{id}/mensagens`, `table:postgres:public.edital`, `module:maven:com.editais:backend` e `module:frontend:web`.
 - **Linha/coluna, caminho absoluto, ID aleatório e surrogado de banco não entram na `key`.** Mover código de arquivo/linha sem mudar a identidade lógica preserva a chave.
 - **Relação** tem `key` única dentro do run, derivada de `(fromKey, toKey, kind, discriminator)`; ocorrências repetidas no mesmo par ficam nas evidências, não duplicam a relação.
 - **Achado** tem `key` = fingerprint de `(ruleId, âncoras lógicas normalizadas)` sem linha/coluna, estável entre análises e runs para permitir supressão/diff futuros.
@@ -49,6 +49,7 @@ Campos comuns (todos obrigatórios no schema salvo indicação): `key`, `kind`, 
 Regras:
 
 - **Modelamos todos os `type` e `function` resolvidos** de Java e todos os `ui_component`/funções relevantes de TS; o ruído é filtrado nas projeções, não escondido na extração.
+- **Múltiplos módulos:** um run pode conter vários nós `module` e vários `moduleKey` (módulos Maven e workspaces frontend) simultaneamente, sem misturar identidades; cada nó, relação e evidência pertence ao módulo/workspace de origem e mantém caminho relativo à raiz do snapshot (ADR-0017). Projeções/visões agregam por módulo; o modelo canônico não ganha aresta de contenção entre módulos.
 - **`unresolved` é nó de primeira classe:** quando uma chamada, injeção ou vínculo não resolve, a relação aponta para ele com a razão e o trecho de origem — nada some.
 - `message_channel` (fila/tópico) está **reservado para o futuro**; no MVP a assincronia é atributo de relação.
 

@@ -41,20 +41,31 @@ public final class ConfigAllowlistReader {
   private ConfigAllowlistReader() {}
 
   public static Map<String, ConfigValue> read(Path root, FactCollector collector) {
-    return readSnapshot(root, collector).baseUrls();
+    return read(root, root, collector);
+  }
+
+  public static Map<String, ConfigValue> read(
+      Path snapshotRoot, Path moduleRoot, FactCollector collector) {
+    return readSnapshot(snapshotRoot, moduleRoot, collector).baseUrls();
   }
 
   public static ConfigSnapshot readSnapshot(Path root, FactCollector collector) {
+    return readSnapshot(root, root, collector);
+  }
+
+  public static ConfigSnapshot readSnapshot(
+      Path snapshotRoot, Path moduleRoot, FactCollector collector) {
     Map<String, ConfigValue> values = new TreeMap<>();
     Map<String, RuleFacts.ConfigFact> ruleConfig = new TreeMap<>();
-    Path dir = root.resolve("src/main/resources");
+    Path dir = moduleRoot.resolve("src/main/resources");
+    String dirRelative = Span.normalizeRelative(snapshotRoot, dir);
     if (Files.isSymbolicLink(dir)) {
       collector.addDiagnostic(
           new DiagnosticFact(
               "FILE_SYMLINK_IGNORED",
               "warning",
               "Diretório de recursos é symlink; config não lida",
-              "src/main/resources",
+              dirRelative,
               null,
               null,
               null,
@@ -69,10 +80,10 @@ public final class ConfigAllowlistReader {
     try (Stream<Path> stream = Files.list(dir)) {
       stream
           .filter(p -> !p.equals(dir))
-          .sorted(Comparator.comparing(p -> Span.normalizeRelative(root, p)))
+          .sorted(Comparator.comparing(p -> Span.normalizeRelative(snapshotRoot, p)))
           .forEach(
               p -> {
-                String relative = Span.normalizeRelative(root, p);
+                String relative = Span.normalizeRelative(snapshotRoot, p);
                 if (Files.isSymbolicLink(p)) {
                   collector.addDiagnostic(
                       new DiagnosticFact(
@@ -98,7 +109,7 @@ public final class ConfigAllowlistReader {
               "CONFIG_READ_ERROR",
               "warning",
               "Falha ao listar config: " + e.getClass().getSimpleName(),
-              "src/main/resources",
+              dirRelative,
               null,
               null,
               null,
@@ -107,7 +118,7 @@ public final class ConfigAllowlistReader {
       return new ConfigSnapshot(java.util.Collections.unmodifiableMap(new TreeMap<>(values)), List.copyOf(ruleConfig.values()));
     }
     for (Path file : files) {
-      String relative = Span.normalizeRelative(root, file);
+      String relative = Span.normalizeRelative(snapshotRoot, file);
       String text;
       try {
         long size = Files.size(file);

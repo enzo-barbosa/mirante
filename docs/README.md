@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: documentacao
-atualizado: 2026-12-21
+atualizado: 2026-12-23
 revisar_quando: um documento dono nascer, morrer ou um fato mudar de dono
 ---
 
@@ -37,7 +37,7 @@ Este é o **mapa técnico** e a **matriz de autoridade** do projeto. O [README d
 | Instruções operacionais para agentes (ponto de entrada) | [AGENTS.md](../AGENTS.md) | aponta para processo/agentes; não duplica regra |
 | Snapshots datados de estudos, spikes e retrospectivas (não são donos de regra) | `docs/analises/` (quando existirem) | nenhum contrato, estado ou regra mora aqui |
 
-Os documentos de domínio citados nas decisões (analisadores, correlação, persistência, plataforma, ingestão, visualização, regras de desempenho, IA, operação) **nascem com a fase indicada no [roadmap.md](roadmap.md)**; `plataforma` (F3a/F3d/F3e-1/F3e-2), `ingestao` (F3b–F3c), `visualizacao` e `acessibilidade` (F4), `regras-desempenho` (F6) e `ia` (F7a) já nasceram; `operacao` nasce em F8. Enquanto não existem, o contrato em vigor é o resumido no ADR correspondente; não criamos documentos vazios nem especulativos.
+Os documentos de domínio citados nas decisões (analisadores, correlação, persistência, plataforma, ingestão, visualização, regras de desempenho, IA, operação) **nascem com a fase indicada no [roadmap.md](roadmap.md)**; `plataforma` (F3a/F3d/F3e-1/F3e-2), `ingestao` (F3b–F3c), `visualizacao` e `acessibilidade` (F4), `regras-desempenho` (F6) e `ia` (F7a) já nasceram; `operacao` nasce em F9. Enquanto não existem, o contrato em vigor é o resumido no ADR correspondente; não criamos documentos vazios nem especulativos.
 
 ## Regras da documentação
 

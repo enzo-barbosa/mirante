@@ -144,6 +144,35 @@ class TsWorkerProcessRunnerTest {
   }
 
   @Test
+  void runIfFrontendDetectsNestedTsconfigWorkspace(@TempDir Path tempDir) throws Exception {
+    ArtifactStorage storage = storage(tempDir.resolve("store"));
+    UUID snapshotId = UUID.randomUUID();
+    UUID runId = UUID.randomUUID();
+    Path snapshot = storage.snapshotDirectory(snapshotId);
+    Files.createDirectories(snapshot.resolve("node_modules/pkg"));
+    Files.writeString(
+        snapshot.resolve("node_modules/pkg/tsconfig.json"),
+        "{\"include\":[]}",
+        StandardCharsets.UTF_8);
+    TsWorkerProcessRunner runner = new TsWorkerProcessRunner(properties(TS_CLI), storage);
+
+    assertThat(runner.runIfFrontend(runId, snapshotId, WorkerProcessRunner.RunMonitor.NOOP))
+        .isEmpty();
+
+    Files.createDirectories(snapshot.resolve("apps/web"));
+    Files.writeString(
+        snapshot.resolve("apps/web/tsconfig.json"),
+        "{\"include\":[]}",
+        StandardCharsets.UTF_8);
+    Optional<String> facts =
+        runner.runIfFrontend(runId, snapshotId, WorkerProcessRunner.RunMonitor.NOOP);
+    assertThat(facts).isPresent();
+    assertThat(new ObjectMapper().readTree(facts.orElseThrow()).path("factsVersion").asString())
+        .isEqualTo("v0");
+    assertThat(storage.workerTempDirectory(runId)).doesNotExist();
+  }
+
+  @Test
   void buildProcessUsesFixedArgumentsSanitizedEnvironmentAndDiscardedStreams(@TempDir Path tempDir)
       throws Exception {
     Path cli = tempDir.resolve("cli.js");

@@ -66,6 +66,11 @@ public final class StructuralAnalyzer {
 
   private StructuralAnalyzer() {}
 
+  public record SourceModule(
+      String moduleKey, Path moduleRoot, Path sourceRoot, boolean packagingPom) {}
+
+  private record SourceUnit(Path file, String relative, String moduleKey) {}
+
   public static void analyze(
       Path root,
       String moduleKey,
@@ -73,79 +78,46 @@ public final class StructuralAnalyzer {
       FactCollector collector,
       Map<String, ConfigAllowlistReader.ConfigValue> config,
       CoverageTracker tracker) {
-    Path sourceRoot = root.resolve("src/main/java");
-    if (Files.isSymbolicLink(sourceRoot)) {
-      collector.addDiagnostic(
-          new DiagnosticFact(
-              "FILE_SYMLINK_IGNORED",
-              "warning",
-              "Diretório de fontes é symlink; ignorado",
-              "src/main/java",
-              null,
-              null,
-              null,
-              null,
-              null));
-      return;
-    }
-    if (!Files.isDirectory(sourceRoot)) {
-      collector.addDiagnostic(
-          new DiagnosticFact(
-              "JAVA_SOURCE_ROOT_NOT_FOUND",
-              "warning",
-              "Diretório src/main/java não encontrado no snapshot",
-              "src/main/java",
-              null,
-              null,
-              null,
-              null,
-              null));
-      return;
-    }
+    analyze(
+        root,
+        List.of(
+            new SourceModule(
+                moduleKey,
+                root.toAbsolutePath().normalize(),
+                root.toAbsolutePath().normalize().resolve("src/main/java"),
+                false)),
+        tables,
+        collector,
+        config,
+        tracker);
+  }
 
-    List<Path> entries;
-    try (Stream<Path> stream = Files.walk(sourceRoot)) {
-      entries =
-          stream
-              .sorted(Comparator.comparing(p -> Span.normalizeRelative(root, p)))
-              .toList();
-    } catch (Exception e) {
-      collector.addDiagnostic(
-          new DiagnosticFact(
-              "JAVA_SOURCE_ROOT_NOT_FOUND",
-              "warning",
-              "Falha ao listar src/main/java: " + e.getClass().getSimpleName(),
-              "src/main/java",
-              null,
-              null,
-              null,
-              null,
-              null));
-      return;
-    }
-
-    List<TypeIndex.TypeInfo> types = new ArrayList<>();
-    ParserConfiguration typeSolverConfig =
-        new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
-    CombinedTypeSolver typeSolver =
-        new CombinedTypeSolver(
-            e -> false,
-            new ReflectionTypeSolver(ReflectionTypeSolver.JRE_ONLY),
-            new JavaParserTypeSolver(sourceRoot, typeSolverConfig));
-    JavaSymbolSolver symbolSolver = new JavaSymbolSolver(typeSolver);
-    ParserConfiguration configuration =
-        new ParserConfiguration()
-            .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
-            .setSymbolResolver(symbolSolver);
-    for (Path entry : entries) {
-      String relative = Span.normalizeRelative(root, entry);
-      if (Files.isSymbolicLink(entry)) {
+  public static void analyze(
+      Path snapshotRoot,
+      List<SourceModule> modules,
+      List<MigrationTableReader.TableRef> tables,
+      FactCollector collector,
+      Map<String, ConfigAllowlistReader.ConfigValue> config,
+      CoverageTracker tracker) {
+    Path normalizedRoot = snapshotRoot.toAbsolutePath().normalize();
+    List<SourceModule> orderedModules = new ArrayList<>(modules == null ? List.of() : modules);
+    orderedModules.sort(
+        Comparator.comparing(
+            module ->
+                Span.normalizeRelative(
+                    normalizedRoot, module.sourceRoot().toAbsolutePath().normalize())));
+    Map<String, SourceUnit> units = new TreeMap<>();
+    List<Path> validSourceRoots = new ArrayList<>();
+    for (SourceModule module : orderedModules) {
+      Path sourceRoot = module.sourceRoot().toAbsolutePath().normalize();
+      String sourceRelative = Span.normalizeRelative(normalizedRoot, sourceRoot);
+      if (Files.isSymbolicLink(sourceRoot)) {
         collector.addDiagnostic(
             new DiagnosticFact(
                 "FILE_SYMLINK_IGNORED",
                 "warning",
-                "Symlink ignorado na leitura de fontes",
-                relative,
+                "Diretório de fontes é symlink; ignorado",
+                sourceRelative,
                 null,
                 null,
                 null,
@@ -153,10 +125,91 @@ public final class StructuralAnalyzer {
                 null));
         continue;
       }
-      if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
-          || !entry.getFileName().toString().endsWith(".java")) {
+      if (!Files.isDirectory(sourceRoot)) {
+        if (!module.packagingPom()) {
+          collector.addDiagnostic(
+              new DiagnosticFact(
+                  "JAVA_SOURCE_ROOT_NOT_FOUND",
+                  "warning",
+                  "Diretório src/main/java não encontrado no snapshot",
+                  sourceRelative,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null));
+        }
         continue;
       }
+      validSourceRoots.add(sourceRoot);
+      List<Path> entries;
+      try (Stream<Path> stream = Files.walk(sourceRoot)) {
+        entries =
+            stream
+                .sorted(
+                    Comparator.comparing(
+                        p -> Span.normalizeRelative(normalizedRoot, p)))
+                .toList();
+      } catch (Exception e) {
+        collector.addDiagnostic(
+            new DiagnosticFact(
+                "JAVA_SOURCE_ROOT_NOT_FOUND",
+                "warning",
+                "Falha ao listar src/main/java: " + e.getClass().getSimpleName(),
+                sourceRelative,
+                null,
+                null,
+                null,
+                null,
+                null));
+        continue;
+      }
+      for (Path entry : entries) {
+        String relative = Span.normalizeRelative(normalizedRoot, entry);
+        if (Files.isSymbolicLink(entry)) {
+          collector.addDiagnostic(
+              new DiagnosticFact(
+                  "FILE_SYMLINK_IGNORED",
+                  "warning",
+                  "Symlink ignorado na leitura de fontes",
+                  relative,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null));
+          continue;
+        }
+        if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
+            || !entry.getFileName().toString().endsWith(".java")) {
+          continue;
+        }
+        units.putIfAbsent(relative, new SourceUnit(entry, relative, module.moduleKey()));
+      }
+    }
+    if (validSourceRoots.isEmpty()) return;
+
+    List<TypeIndex.TypeInfo> types = new ArrayList<>();
+    ParserConfiguration typeSolverConfig =
+        new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21);
+    List<com.github.javaparser.resolution.TypeSolver> solverList = new ArrayList<>();
+    solverList.add(new ReflectionTypeSolver(ReflectionTypeSolver.JRE_ONLY));
+    for (Path sourceRoot : validSourceRoots) {
+      solverList.add(new JavaParserTypeSolver(sourceRoot, typeSolverConfig));
+    }
+    CombinedTypeSolver typeSolver =
+        new CombinedTypeSolver(
+            e -> false,
+            solverList.toArray(
+                com.github.javaparser.resolution.TypeSolver[]::new));
+    JavaSymbolSolver symbolSolver = new JavaSymbolSolver(typeSolver);
+    ParserConfiguration configuration =
+        new ParserConfiguration()
+            .setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)
+            .setSymbolResolver(symbolSolver);
+    for (SourceUnit unit : units.values()) {
+      Path entry = unit.file();
+      String relative = unit.relative();
       tracker.increment(CoverageTracker.JAVA_FILES);
       String source;
       try {
@@ -207,7 +260,8 @@ public final class StructuralAnalyzer {
               .map(p -> p.getNameAsString())
               .orElse("");
       for (TypeDeclaration<?> declaration : cu.getTypes()) {
-        collectType(declaration, cu, packageName, null, relative, moduleKey, types);
+        collectType(
+            declaration, cu, packageName, null, relative, unit.moduleKey(), types);
       }
     }
 

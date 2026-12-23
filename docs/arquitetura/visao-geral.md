@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-20
+atualizado: 2026-12-23
 revisar_quando: uma fronteira de componente, a stack ou um invariante arquitetural mudar
 ---
 
@@ -27,7 +27,7 @@ flowchart LR
   APP -.->|"F7: contexto + ferramentas"| IA[Camada de IA] -.-> LLM[Provedor OpenAI-compatible]
 ```
 
-Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Caddy do host (subdomínio próprio); em desenvolvimento, o Vite faz proxy de `/api` para o backend. A camada de IA é a última fase (F7) e só existe como consumidora do modelo.
+Em produção (F9), o SPA é servido pelo backend na mesma origem, atrás do Caddy do host (subdomínio próprio); em desenvolvimento, o Vite faz proxy de `/api` para o backend. A camada de IA é a última fase de produto (F7) e só existe como consumidora do modelo.
 
 ## Componentes e responsabilidades
 
@@ -38,10 +38,10 @@ Em produção (F8), o SPA é servido pelo backend na mesma origem, atrás do Cad
 | `workers/ts/` (F5) | Lê o snapshot (TS/TSX) via TypeScript Compiler API e emite `facts.json` | Idem |
 | `frontend/` (SPA React) | Dashboard, submissão, visões do grafo/fluxo, achados, busca, painel de evidência, explicações da IA | Não calcula projeções de grafo nem valida citação |
 | `contracts/` | JSON Schemas versionados (modelo v0 e fatos v0) | Não é cópia de DTO de UI |
-| `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend + worker Java, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F8) |
+| `scripts/gate-local.sh`, `scripts/check-*` e `.github/workflows/ci.yml` | Gate obrigatório: contratos/config, docs, backend + worker Java, frontend; o CI roda os mesmos scripts em jobs paralelos | Não faz deploy, build de imagem nem scan de imagem (F9) |
 | `docs/` | Memória e contratos do projeto ([matriz de autoridade](../README.md)) | Não registra sessão de IA |
 
-Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma` (F3a), `ingestao` (F3b–F3c); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F8); `plataforma`, `ingestao` e `visualizacao` já existem, os demais nascem nas fases indicadas.
+Os documentos de domínio nascem com a fase (ver [roadmap](../roadmap.md)): `analisadores`, `correlacao`, `persistencia` (F2); `plataforma` (F3a), `ingestao` (F3b–F3c); `visualizacao` (F4); `regras-desempenho` (F6); `ia` (F7); `operacao` (F9); `plataforma`, `ingestao` e `visualizacao` já existem, os demais nascem nas fases indicadas.
 
 ## Stack
 
