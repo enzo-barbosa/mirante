@@ -353,7 +353,7 @@ public class AiContextBuilder {
     }
   }
 
-  private static ModelFinding redactFinding(ModelFinding finding, int[] count) {
+  static ModelFinding redactFinding(ModelFinding finding, int[] count) {
     List<String> assumptions = redactList(finding.assumptions(), count);
     List<String> verification = redactList(finding.verification(), count);
     List<String> refutation = redactList(finding.refutation(), count);

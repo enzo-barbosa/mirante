@@ -74,6 +74,13 @@ class AiKillSwitchIntegrationTest {
             csrf);
     assertError(withoutConsent, 503, "AI_DISABLED");
 
+    HttpResponse<String> disabledQuestion =
+        client.post(
+            "/api/runs/" + seed.runId() + "/questions",
+            Map.of("question", "Pergunta?", "consent", true),
+            csrf);
+    assertError(disabledQuestion, 503, "AI_DISABLED");
+
     HttpResponse<String> status = client.get("/api/runs/" + seed.runId() + "/ai/status");
     assertThat(status.statusCode()).isEqualTo(200);
     JsonNode json = objectMapper.readTree(status.body());

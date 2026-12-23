@@ -37,9 +37,11 @@ public class ExplanationValidator {
     }
     List<RawClaim> rawClaims = parse(rawResponse);
 
-    Map<String, AiContext.ContextEvidence> evidenceById = new LinkedHashMap<>();
+    Map<String, List<String>> evidenceTexts = new LinkedHashMap<>();
     for (AiContext.ContextEvidence evidence : context.evidence()) {
-      evidenceById.put(evidence.id(), evidence);
+      evidenceTexts
+          .computeIfAbsent(evidence.id(), ignored -> new ArrayList<>())
+          .add(evidence.text());
     }
     Set<String> manifestEvidence = new LinkedHashSet<>(context.manifest().evidenceIds());
 
@@ -49,12 +51,19 @@ public class ExplanationValidator {
     for (RawClaim rawClaim : rawClaims) {
       LinkedHashSet<Explanation.Citation> validCitations = new LinkedHashSet<>();
       for (RawCitation citation : rawClaim.citations()) {
-        AiContext.ContextEvidence evidence = evidenceById.get(citation.evidenceId());
-        if (evidence == null || !manifestEvidence.contains(citation.evidenceId())) {
+        List<String> texts = evidenceTexts.get(citation.evidenceId());
+        if (texts == null || !manifestEvidence.contains(citation.evidenceId())) {
           invalidCitations++;
           continue;
         }
-        if (!isVerbatim(citation.quote(), evidence.text())) {
+        boolean verbatim = false;
+        for (String text : texts) {
+          if (isVerbatim(citation.quote(), text)) {
+            verbatim = true;
+            break;
+          }
+        }
+        if (!verbatim) {
           invalidCitations++;
           continue;
         }

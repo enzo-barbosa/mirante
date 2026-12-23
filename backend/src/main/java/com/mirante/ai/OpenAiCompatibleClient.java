@@ -105,17 +105,48 @@ public class OpenAiCompatibleClient implements AiProviderClient {
   private Map<String, Object> payload(AiCompletionRequest request) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("model", request.model());
-    List<Map<String, String>> messages = new ArrayList<>();
+    List<Map<String, Object>> messages = new ArrayList<>();
     for (AiCompletionRequest.Message message : request.messages()) {
-      Map<String, String> item = new LinkedHashMap<>();
+      Map<String, Object> item = new LinkedHashMap<>();
       item.put("role", message.role());
-      item.put("content", message.content());
+      if (message.content() != null) item.put("content", message.content());
+      if (!message.toolCalls().isEmpty()) {
+        List<Map<String, Object>> calls = new ArrayList<>();
+        for (ToolCall call : message.toolCalls()) {
+          Map<String, Object> fn = new LinkedHashMap<>();
+          fn.put("name", call.name());
+          fn.put("arguments", call.argumentsJson());
+          Map<String, Object> encoded = new LinkedHashMap<>();
+          encoded.put("id", call.id());
+          encoded.put("type", "function");
+          encoded.put("function", fn);
+          calls.add(encoded);
+        }
+        item.put("tool_calls", calls);
+      }
+      if (message.toolCallId() != null) item.put("tool_call_id", message.toolCallId());
       messages.add(item);
     }
     body.put("messages", messages);
     body.put("max_tokens", request.maxOutputTokens());
     body.put("stream", false);
-    body.put("response_format", Map.of("type", "json_object"));
+    if (!request.tools().isEmpty()) {
+      List<Map<String, Object>> tools = new ArrayList<>();
+      for (AiCompletionRequest.ToolDefinition tool : request.tools()) {
+        Map<String, Object> fn = new LinkedHashMap<>();
+        fn.put("name", tool.name());
+        fn.put("description", tool.description());
+        fn.put("parameters", tool.parameters());
+        Map<String, Object> encoded = new LinkedHashMap<>();
+        encoded.put("type", "function");
+        encoded.put("function", fn);
+        tools.add(encoded);
+      }
+      body.put("tools", tools);
+      body.put("tool_choice", "auto");
+    } else if (request.jsonObject()) {
+      body.put("response_format", Map.of("type", "json_object"));
+    }
     return body;
   }
 
@@ -140,8 +171,19 @@ public class OpenAiCompatibleClient implements AiProviderClient {
       throw new AiProviderException("Resposta do provedor de IA sem escolhas");
     }
     JsonNode message = choices.get(0).get("message");
-    JsonNode contentNode = message == null ? null : message.get("content");
-    if (contentNode == null || !contentNode.isString() || contentNode.asString().isBlank()) {
+    if (message == null || !message.isObject()) {
+      throw new AiProviderException("Resposta do provedor de IA sem mensagem");
+    }
+    JsonNode contentNode = message.get("content");
+    String content = null;
+    if (contentNode != null && !contentNode.isNull()) {
+      if (!contentNode.isString()) {
+        throw new AiProviderException("Resposta do provedor de IA inválida");
+      }
+      content = contentNode.asString();
+    }
+    List<ToolCall> toolCalls = toolCalls(message);
+    if (toolCalls.isEmpty() && (content == null || content.isBlank())) {
       throw new AiProviderException("Resposta do provedor de IA sem conteúdo");
     }
     Integer promptTokens = token(root, "prompt_tokens");
@@ -150,7 +192,42 @@ public class OpenAiCompatibleClient implements AiProviderClient {
     if (totalTokens == null && promptTokens != null && completionTokens != null) {
       totalTokens = saturatedSum(promptTokens, completionTokens);
     }
-    return new AiCompletion(contentNode.asString(), promptTokens, completionTokens, totalTokens);
+    return new AiCompletion(content, toolCalls, promptTokens, completionTokens, totalTokens);
+  }
+
+  private static List<ToolCall> toolCalls(JsonNode message) {
+    JsonNode node = message.get("tool_calls");
+    if (node == null || node.isNull()) return List.of();
+    if (!node.isArray() || node.size() > 8) {
+      throw new AiProviderException("Resposta do provedor de IA inválida");
+    }
+    List<ToolCall> calls = new ArrayList<>();
+    for (JsonNode item : node) {
+      if (!item.isObject()) throw new AiProviderException("Resposta do provedor de IA inválida");
+      JsonNode idNode = item.get("id");
+      JsonNode function = item.get("function");
+      if (idNode == null
+          || !idNode.isString()
+          || idNode.asString().isBlank()
+          || idNode.asString().length() > 128
+          || function == null
+          || !function.isObject()) {
+        throw new AiProviderException("Resposta do provedor de IA inválida");
+      }
+      JsonNode nameNode = function.get("name");
+      JsonNode argumentsNode = function.get("arguments");
+      if (nameNode == null
+          || !nameNode.isString()
+          || nameNode.asString().isBlank()
+          || nameNode.asString().length() > 64
+          || argumentsNode == null
+          || !argumentsNode.isString()) {
+        throw new AiProviderException("Resposta do provedor de IA inválida");
+      }
+      calls.add(
+          new ToolCall(idNode.asString(), nameNode.asString(), argumentsNode.asString()));
+    }
+    return List.copyOf(calls);
   }
 
   private static Integer token(JsonNode root, String field) {
