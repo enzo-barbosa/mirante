@@ -435,6 +435,69 @@ const SNIPPET = {
   ],
 }
 
+const AI_STATUS = {
+  enabled: true,
+  providerName: 'provedor-sintetico',
+  consentRequired: true,
+  dailyRequestsUsed: 2,
+  dailyRequestsLimit: 20,
+  dailyTokensUsed: 300,
+  dailyTokensLimit: 200000,
+  globalBudgetExhausted: false,
+}
+
+const AI_EXPLANATION = {
+  schemaVersion: 'v0',
+  kind: 'finding',
+  targetKey: FINDING_KEY,
+  status: 'answered',
+  claims: [
+    {
+      text: 'O achado aponta uma coleção sem paginação demonstrável.',
+      citations: [{ evidenceId: 'ev-1', quote: 'return repository.save(order);' }],
+    },
+  ],
+  gaps: ['1 evidência(s) omitida(s)'],
+  fallback: null,
+  model: { provider: 'provedor-sintetico', modelId: 'modelo-sintetico' },
+  promptVersion: 'v1',
+  contextManifest: {
+    runId: RUN_ID,
+    kind: 'finding',
+    targetKey: FINDING_KEY,
+    contextVersion: '1',
+    nodeKeys: [FLOW_ENTRY],
+    edgeKeys: [],
+    flowKeys: [FLOW_KEY],
+    findingKeys: [FINDING_KEY],
+    evidenceIds: ['ev-1'],
+    estimatedTokens: 220,
+    tokenBudget: 8000,
+    truncated: false,
+    redactions: 1,
+    omittedEvidence: 1,
+  },
+}
+
+const AI_ANSWER = {
+  ...AI_EXPLANATION,
+  kind: 'question',
+  targetKey: null,
+  promptVersion: 'v2',
+  claims: [
+    {
+      text: 'A operação persiste o pedido no repositório.',
+      citations: [{ evidenceId: 'ev-1', quote: 'return repository.save(order);' }],
+    },
+  ],
+  gaps: [],
+  contextManifest: {
+    ...AI_EXPLANATION.contextManifest,
+    kind: 'question',
+    targetKey: null,
+  },
+}
+
 const FINDINGS = [
   {
     key: FINDING_KEY,
@@ -507,6 +570,7 @@ function json(route: Route, status: number, body?: unknown) {
 
 export interface ApiMock {
   unexpected: string[]
+  requests: string[]
 }
 
 export async function mockApi(
@@ -515,12 +579,14 @@ export async function mockApi(
 ): Promise<ApiMock> {
   let authenticated = options.authenticated ?? false
   const unexpected: string[] = []
+  const requests: string[] = []
 
   await page.route(/^https?:\/\/[^/]+\/api\//, async (route) => {
     const request = route.request()
     const method = request.method()
     const url = new URL(request.url())
     const path = url.pathname
+    requests.push(`${method} ${path}${url.search}`)
 
     if (method === 'POST' && path === '/api/auth/local-login') {
       authenticated = true
@@ -567,6 +633,28 @@ export async function mockApi(
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/findings`) {
       return json(route, 200, { total: FINDINGS.length, items: FINDINGS })
     }
+    if (method === 'GET' && path === `/api/runs/${RUN_ID}/ai/status`) {
+      return json(route, 200, AI_STATUS)
+    }
+    if (method === 'POST' && path === `/api/runs/${RUN_ID}/explanations`) {
+      const body = JSON.parse(request.postData() ?? '{}') as {
+        kind?: string
+        targetKey?: string
+      }
+      return json(route, 200, {
+        ...AI_EXPLANATION,
+        kind: body.kind ?? AI_EXPLANATION.kind,
+        targetKey: body.targetKey ?? AI_EXPLANATION.targetKey,
+        contextManifest: {
+          ...AI_EXPLANATION.contextManifest,
+          kind: body.kind ?? AI_EXPLANATION.kind,
+          targetKey: body.targetKey ?? AI_EXPLANATION.targetKey,
+        },
+      })
+    }
+    if (method === 'POST' && path === `/api/runs/${RUN_ID}/questions`) {
+      return json(route, 200, AI_ANSWER)
+    }
     if (method === 'GET' && path === `/api/runs/${RUN_ID}/flows/detail`) {
       const key = url.searchParams.get('key')
       if (key === FLOW_KEY) return json(route, 200, FLOW_DETAIL)
@@ -599,5 +687,5 @@ export async function mockApi(
     })
   })
 
-  return { unexpected }
+  return { unexpected, requests }
 }
