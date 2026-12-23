@@ -142,6 +142,38 @@ describe('api client', () => {
     expect(firstInit.signal).toBe(controller.signal)
   })
 
+  it('consulta status de IA e envia explicação/pergunta com consentimento e CSRF', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-ai; path=/'
+    const fetchMock = mockFetch(() => response(200, { ok: true }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await api.aiStatus('r 1')
+    await api.explain('r 1', 'module', 'module:maven:x')
+    await api.ask('r 1', 'O que faz o pedido?')
+
+    const urls = fetchMock.mock.calls.map(([input]) => input)
+    expect(urls).toEqual([
+      '/api/runs/r%201/ai/status',
+      '/api/runs/r%201/explanations',
+      '/api/runs/r%201/questions',
+    ])
+    const explainInit = fetchMock.mock.calls[1]?.[1] as RequestInit
+    expect(explainInit).toMatchObject({
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-XSRF-TOKEN': 'csrf-ai',
+      },
+      body: JSON.stringify({ kind: 'module', targetKey: 'module:maven:x', consent: true }),
+    })
+    const askInit = fetchMock.mock.calls[2]?.[1] as RequestInit
+    expect(askInit).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ question: 'O que faz o pedido?', consent: true }),
+    })
+  })
+
   it('propaga abort em vez de converter em erro de rede', async () => {
     const controller = new AbortController()
     controller.abort()

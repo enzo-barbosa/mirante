@@ -13,6 +13,7 @@ import { formatDateTime } from '../lib/format'
 import { Link, runPath, useRouter } from '../lib/router'
 import type { RunSection } from '../lib/router'
 import { ArchitectureView } from './architecture/ArchitectureView'
+import { AiView } from './ai/AiView'
 import { FlowsView } from './flows/FlowsView'
 import { FindingsView } from './findings/FindingsView'
 
@@ -32,6 +33,7 @@ const SECTION_TITLES: Record<RunSection, string> = {
   architecture: 'Arquitetura',
   flows: 'Fluxos',
   findings: 'Achados',
+  ai: 'IA',
 }
 
 export function RunPage({ runId, section }: { runId: string; section: RunSection }) {
@@ -196,7 +198,7 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
       ) : null}
 
       <nav className="tabs" aria-label="Seções da análise">
-        {(['architecture', 'flows', 'findings'] as RunSection[]).map((item) => (
+        {(['architecture', 'flows', 'findings', 'ai'] as RunSection[]).map((item) => (
           <Link
             key={item}
             to={runPath(runId, item)}
@@ -238,6 +240,18 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
             <h2>{SECTION_TITLES[section]}</h2>
             <p className="muted">
               Os achados ficarão disponíveis quando a análise concluir.
+            </p>
+          </section>
+        )
+      ) : null}
+      {section === 'ai' ? (
+        status?.status === 'succeeded' ? (
+          <AiView runId={runId} />
+        ) : (
+          <section className="panel" aria-label={SECTION_TITLES[section]}>
+            <h2>{SECTION_TITLES[section]}</h2>
+            <p className="muted">
+              As explicações e perguntas com IA ficarão disponíveis quando a análise concluir.
             </p>
           </section>
         )

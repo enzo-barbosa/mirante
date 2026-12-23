@@ -1333,6 +1333,12 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'shop' })).toBeInTheDocument()
     expect(screen.getByText('Grupos por camada e estereótipo')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Explicar módulo shop com IA' }),
+    ).toHaveAttribute(
+      'href',
+      `/runs/${RUN_ID}/ai?targetKind=module&targetKey=${encodeURIComponent(MODULE_KEY)}`,
+    )
     fireEvent.click(
       screen.getByRole('button', {
         name: `Expandir funções de OrderServiceImpl (${IMPL_TYPE})`,
@@ -1709,6 +1715,12 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'POST /api/orders' })).toBeInTheDocument()
     expect(new URLSearchParams(window.location.search).get('flow')).toBe(FLOW_KEY)
     expect(
+      screen.getByRole('link', { name: 'Explicar fluxo POST /api/orders com IA' }),
+    ).toHaveAttribute(
+      'href',
+      `/runs/${RUN_ID}/ai?targetKind=flow&targetKey=${encodeURIComponent(FLOW_KEY)}`,
+    )
+    expect(
       await screen.findByRole('region', { name: 'DAG do fluxo POST /api/orders' }),
     ).toBeInTheDocument()
     expect(screen.getByText(/Fluxo truncado pelo orçamento do builder/)).toBeInTheDocument()
@@ -1917,6 +1929,14 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('link', { name: /Abrir achado Endpoint de coleção/ }))
 
     const detail = await screen.findByRole('complementary', { name: 'Detalhe do achado' })
+    expect(
+      within(detail).getByRole('link', {
+        name: 'Explicar achado Endpoint de coleção sem paginação ou limite com IA',
+      }),
+    ).toHaveAttribute(
+      'href',
+      `/runs/${RUN_ID}/ai?targetKind=finding&targetKey=${encodeURIComponent(first.key)}`,
+    )
     expect(detail).toHaveTextContent('Endpoint de coleção sem paginação ou limite')
     expect(detail).toHaveTextContent('Padrão de risco')
     expect(detail).toHaveTextContent('Confiança Alta')
@@ -2094,5 +2114,44 @@ describe('App', () => {
     expect(await screen.findByRole('region', { name: 'Mapa agregado de módulos e destinos' })).toBeInTheDocument()
     expect((await screen.findAllByText('1 achado')).length).toBeGreaterThan(0)
     expect(screen.getByText('Tabela')).toBeInTheDocument()
+  })
+
+  it('rota /ai ativa aba IA, atualiza título e oculta formulários quando IA está desligada', async () => {
+    const calls = installFetch([
+      { method: 'GET', path: '/api/auth/me', respond: () => apiResponse(200, USER) },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/status`,
+        respond: () => apiResponse(200, status({ runId: RUN_ID })),
+      },
+      {
+        method: 'GET',
+        path: `/api/runs/${RUN_ID}/ai/status`,
+        respond: () =>
+          apiResponse(200, {
+            enabled: false,
+            providerName: 'provedor-configurado',
+            consentRequired: true,
+            dailyRequestsUsed: 0,
+            dailyRequestsLimit: 20,
+            dailyTokensUsed: 0,
+            dailyTokensLimit: 200000,
+            globalBudgetExhausted: false,
+          }),
+      },
+    ])
+
+    renderAt(`/runs/${RUN_ID}/ai`)
+
+    expect(
+      await screen.findByRole('heading', { name: 'IA — explicações e perguntas' }),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('IA — Análise — Mirante')
+    const tab = screen.getByRole('link', { name: 'IA' })
+    expect(tab).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByText(/IA desligada/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByText('Perguntar à IA')).toBeNull()
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 })
