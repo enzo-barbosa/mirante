@@ -1,8 +1,8 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-21
-revisar_quando: mudar a transformação de fatos em modelo, validação multi-fatos, ruleFacts/evidências, layers, evidência, dispatch de interface, vínculo HTTP, cobertura agregada ou algoritmo/orçamento de fluxos
+atualizado: 2026-12-23
+revisar_quando: mudar a transformação de fatos em modelo, validação multi-fatos, suporte a múltiplos módulos/workspaces, ruleFacts/evidências, layers, evidência, dispatch de interface, vínculo HTTP, cobertura agregada ou algoritmo/orçamento de fluxos
 ---
 
 # Arquitetura — Correlação e fluxos
@@ -28,7 +28,7 @@ A correlação roda no backend **fora do banco**, consome um ou mais artefatos `
 
 ## 3. Nós, relações e camadas
 
-- Chaves, `kind`, `name`, `qualifiedName`, `language`, `moduleKey`, `parentKey`, `derivation` e `confidence` dos fatos são preservados; `metadata` e `attributes` viram cópias ordenadas (`TreeMap`); `discriminator`, `heuristicId`/`heuristicVersion` e evidências das relações são preservados. Nós, relações e evidências dos dois artefatos são mesclados; `renders` do worker TS entram como relações `resolved` comuns.
+- Chaves, `kind`, `name`, `qualifiedName`, `language`, `moduleKey`, `parentKey`, `derivation` e `confidence` dos fatos são preservados; `metadata` e `attributes` viram cópias ordenadas (`TreeMap`); `discriminator`, `heuristicId`/`heuristicVersion` e evidências das relações são preservados. Nós, relações e evidências dos dois artefatos são mesclados; `renders` do worker TS entram como relações `resolved` comuns. Múltiplos módulos Maven e múltiplos workspaces frontend são suportados sem mudança de contrato: cada nó mantém o `moduleKey` do seu módulo/workspace (`module:maven:...`, `module:frontend:...`) e todos os caminhos de evidência continuam relativos à raiz do snapshot. O vínculo HTTP considera todos os endpoints de todos os módulos e mantém ambiguidades explícitas.
 - **`layer` derivada (não altera `kind`):**
 
 | Origem | `layer` |
@@ -97,6 +97,7 @@ Objeto de inteiros ordenado, sem percentuais; persiste em `coverage` e alimenta 
 ## 8. Testes críticos
 
 - `ModelCorrelationTest`: fatos e modelo validados contra `facts v0`/`model v0`, determinismo byte-a-byte e independência da ordem dos artefatos, layers backend/frontend, evidências/IDs/produtores dos dois workers, registro de evidências de `ruleFacts`, `interface-dispatch`, vínculo HTTP literal/template/ambíguo/não vinculado/dinâmico, cobertura agregada, fluxos backend/e2e (ramos, folhas, ciclos, orçamento), mapeamento de diagnósticos e goldens `fixtures/golden/backend-model.json` e `multi-model.json`.
+- `MonorepoCorrelationTest` (F8a): executa os workers Java e TS reais sobre um snapshot do próprio Mirante e correlaciona múltiplos módulos backend (`mirante-backend`, `mirante-java-worker`) e frontend (`mirante-frontend`, `mirante-ts-worker`), validando modelo, endpoints, componentes, evidências relativas e cobertura.
 - `FactsValidatorTest`: casos negativos de versão, linguagem, `httpCalls` (Java e TS), cobertura, nós/evidências/paths, relações/refs/inferred, `ruleFacts` (refs, enums, `inferred` sem heurística, `loopIds`, associações, paginação, config allowlist/evidência), diagnósticos e duplicidades → `FACTS_INVALID`.
 - `FlowBuilderTest`: ordem/branchIndex/primary, ciclos, corte por profundidade e passos, endpoint sem handler, ausência de endpoints, raiz/ramos/folha `unresolved` em `e2e`, diagnóstico `FLOW_TRUNCATED` v2 e referência inexistente.
 - `PersistenceIntegrationTest`: pipeline completo Java-only e multi-stack (dois artefatos, `adapters` Java+TS, versões 2/2), fluxos `e2e` e cobertura persistidos/consultáveis em SQL (detalhe em [persistencia.md](persistencia.md)).

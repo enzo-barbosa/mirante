@@ -11,7 +11,7 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 
 **Regra de entrega:** WIP = 1 — uma tarefa por vez, uma branch curta e um PR por tarefa (ver [processo.md](processo.md)). Tarefas e critérios detalhados vivem nas Issues/Milestones do GitHub; este roadmap é o guarda-chuva. Os documentos de domínio listados como "nascem" só existem a partir da fase correspondente.
 
-**Marcos:** F0–F6 entregam o **MVP determinístico demonstrável**; F7 entrega a **camada de IA (MVP-2)**; F8 publica o MVP completo na VPS.
+**Marcos:** F0–F6 entregam o **MVP determinístico demonstrável**; F7 entrega a **camada de IA (MVP-2)**; F8 entrega a **experiência do produto e análise ampliada de monorepo**; F9 publica o MVP completo na VPS.
 
 ---
 
@@ -26,7 +26,7 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 ## F0.1 — CI público e proteção da `main` (incremento de F0)
 
 **Objetivo:** gate remoto no GitHub Actions (repositório público: minutos padrão e code scanning gratuitos), varreduras de segurança e `main` protegida.
-**Escopo:** scripts `check-*` reutilizados pelo gate local e pelos jobs; `ci.yml` (contratos/config, docs, backend, frontend) com actions pinadas por SHA; `gitleaks.yml`, `trivy.yml` (`fs`), `codeql.yml` (java-kotlin + javascript-typescript) e `dependabot.yml`; badge do CI; proteção da `main` (PR, checks obrigatórios, branch atualizada, sem force-push/bypass) e postura do Actions (aprovação de forks/colaboradores externos, token read-only). Sem `paths-ignore` no CI obrigatório. Imagem Docker, Trivy image e deploy continuam em F8.
+**Escopo:** scripts `check-*` reutilizados pelo gate local e pelos jobs; `ci.yml` (contratos/config, docs, backend, frontend) com actions pinadas por SHA; `gitleaks.yml`, `trivy.yml` (`fs`), `codeql.yml` (java-kotlin + javascript-typescript) e `dependabot.yml`; badge do CI; proteção da `main` (PR, checks obrigatórios, branch atualizada, sem force-push/bypass) e postura do Actions (aprovação de forks/colaboradores externos, token read-only). Sem `paths-ignore` no CI obrigatório. Imagem Docker, Trivy image e deploy continuam em F9.
 **Ler antes:** [processo.md](processo.md) § CI e proteção da `main`, [qualidade/testes.md](qualidade/testes.md), [estado.md](estado.md), ADR-0011.
 **Documentos que nascem/atualizam:** `processo.md` (§ CI e proteção da `main`), `qualidade/testes.md`, `agentes.md`, `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`, este roadmap, `estado.md`.
 **Critérios de saída:** três PRs verdes (CI base → varreduras/dependabot → proteção/settings); checks obrigatórios ativos na `main`; `estado.md` atualizado; nenhum segredo em workflow.
@@ -87,11 +87,19 @@ Este arquivo é o **mapa de execução**: ordem das fases, escopo dentro/fora, o
 **Documentos que nascem:** `arquitetura/ia.md` (contrato de contexto, ferramentas, prompts, validação, custo e consentimento).
 **Critérios de saída:** 100% das citações válidas no conjunto-ouro; nenhuma afirmação sem evidência; IA desligável sem afetar o determinístico; custo por interação registrado; testes de prompt injection e de dados não confiáveis verdes.
 
-## F8 — Publicação, segurança e operação
+## F8 — Experiência do produto e análise ampliada de monorepo
+
+**Objetivo:** tornar o produto intuitivo, visualmente consistente e capaz de analisar o próprio Mirante e monorepos reais antes da publicação.
+**Escopo:** entregue em fatias sequenciais (WIP=1). **F8a:** análise ampliada de monorepo/multi-workspace (Maven multi-módulo/agregadores/POMs aninhados e múltiplos workspaces React/TS) com ADR-0017, fixtures/goldens e autoanálise do Mirante. **F8b:** design system com tokens, tema claro/escuro, shell, login, dashboard e projeto (submissão/lista de análises). **F8c:** análise/arquitetura/visão geral/grafos com densidade controlada, legenda, estados vazios, mapa do módulo e fluxos legíveis. **F8d:** achados/evidência/IA, copy pt-BR, responsividade, acessibilidade, jornadas E2E e demo oficial usando o Mirante (e Editalux quando disponível).
+**Ler antes:** ADR-0009, ADR-0010, ADR-0012, ADR-0017; `analisadores.md`, `correlacao.md`, `visualizacao.md`, `acessibilidade.md`, `testes.md`.
+**Documentos que nascem:** ADR-0017 (monorepo/multi-workspace), atualização de `analisadores.md`/`correlacao.md`/`visualizacao.md`/`acessibilidade.md` para múltiplos módulos e design system; `arquitetura/operacao.md` fica para F9.
+**Critérios de saída:** Mirante analisa a si mesmo com backend e frontend; monorepo sintético cobre Maven multi-módulo e múltiplos workspaces TS; UI com tema claro/escuro, navegação e estados revisados; jornadas E2E verdes; gate local/CI verdes.
+
+## F9 — Publicação, segurança e operação
 
 **Objetivo:** colocar o MVP no ar na VPS compartilhada com a Editalux, com operação previsível e isolada.
-**Escopo:** hardening final; imagem Docker multi-stage com JRE 21 + Node 24 + SPA; Compose de produção em projeto/rede/volume próprios (Postgres não publica porta); Caddy no host com subdomínio/HTTPS; backups on-site e runbook; build e scan da imagem no pipeline de publicação (o CI de qualidade já roda desde F0.1); calibração dos limites e recursos para não afetar a Editalux; seed de demonstração; revisão de README/LICENSE/CONTRIBUTING/SECURITY; docs e estado finais.
-**Ler antes:** ADR-0001, ADR-0002, ADR-0008, ADR-0009; [seguranca.md](qualidade/seguranca.md); [observabilidade.md](qualidade/observabilidade.md); `plataforma.md`, `ingestao.md`.
+**Escopo:** hardening final; imagem Docker multi-stage com JRE 21 + Node 24 + SPA servida pelo backend; Compose de produção em projeto/rede/volume próprios (Postgres não publica porta); Caddy no host com subdomínio/HTTPS; backups on-site e runbook; build e scan da imagem no pipeline de publicação (o CI de qualidade já roda desde F0.1); calibração dos limites e recursos para não afetar a Editalux; seed de demonstração; revisão de README/LICENSE/CONTRIBUTING/SECURITY; docs e estado finais.
+**Ler antes:** ADR-0001, ADR-0002, ADR-0008, ADR-0009; [seguranca.md](qualidade/seguranca.md); [observabilidade.md](qualidade/observabilidade.md); `plataforma.md`, `ingestao.md`, `operacao.md`.
 **Documentos que nascem:** `arquitetura/operacao.md` (deploy, backup, runbook, limites de produção, monitoramento).
 **Critérios de saída:** aplicação acessível no domínio; Editalux intacta sob carga de análise; checklist de segurança e teste de backup/restore validados; pipeline remoto e runbook verdes; demo semeada; `estado.md` final do MVP.
 
