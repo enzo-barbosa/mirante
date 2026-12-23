@@ -3,14 +3,21 @@ package com.mirante.queue;
 import com.mirante.persistence.ArtifactStorage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -21,6 +28,25 @@ public class TsWorkerProcessRunner {
 
   private static final Logger log = LoggerFactory.getLogger(TsWorkerProcessRunner.class);
   private static final long POLL_SLICE_MILLIS = 250L;
+  private static final int MAX_FRONTEND_SCAN_DEPTH = 12;
+  private static final Set<String> IGNORED_DIRECTORIES =
+      Set.of(
+          "node_modules",
+          ".git",
+          "dist",
+          "build",
+          "coverage",
+          "out",
+          ".next",
+          ".turbo",
+          "data",
+          "test",
+          "tests",
+          "__tests__",
+          "fixtures",
+          "__fixtures__",
+          "e2e",
+          "playwright");
 
   private final WorkerProperties properties;
   private final ArtifactStorage storage;
@@ -58,10 +84,46 @@ public class TsWorkerProcessRunner {
     }
     Path frontend = snapshotDir.resolve("frontend");
     boolean hasFrontend =
-        Files.isDirectory(frontend, LinkOption.NOFOLLOW_LINKS)
-            || Files.exists(snapshotDir.resolve("tsconfig.json"), LinkOption.NOFOLLOW_LINKS);
+        Files.isDirectory(frontend, LinkOption.NOFOLLOW_LINKS) || hasNestedTsconfig(snapshotDir);
     if (!hasFrontend) return Optional.empty();
     return Optional.of(run(runId, snapshotId, monitor));
+  }
+
+  private static boolean hasNestedTsconfig(Path snapshotDir) {
+    AtomicBoolean found = new AtomicBoolean(false);
+    try {
+      Files.walkFileTree(
+          snapshotDir,
+          EnumSet.noneOf(FileVisitOption.class),
+          MAX_FRONTEND_SCAN_DEPTH,
+          new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+              if (!dir.equals(snapshotDir)) {
+                Path fileName = dir.getFileName();
+                if (fileName != null && IGNORED_DIRECTORIES.contains(fileName.toString())) {
+                  return FileVisitResult.SKIP_SUBTREE;
+                }
+                if (Files.isSymbolicLink(dir)) {
+                  return FileVisitResult.SKIP_SUBTREE;
+                }
+              }
+              if (Files.exists(dir.resolve("tsconfig.json"), LinkOption.NOFOLLOW_LINKS)) {
+                found.set(true);
+                return FileVisitResult.TERMINATE;
+              }
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException exc) {
+              return FileVisitResult.CONTINUE;
+            }
+          });
+    } catch (IOException e) {
+      return false;
+    }
+    return found.get();
   }
 
   public String run(UUID runId, UUID snapshotId) {
