@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "name": "rule-facts-demo-v1",
+  "cases": [
+    {
+      "id": "module-primary",
+      "kind": "module",
+      "selector": "first",
+      "expectedStatus": "answered",
+      "expectedEvidencePaths": [
+        "src/main/java/com/example/rules/service/OrderService.java",
+        "pom.xml"
+      ]
+    },
+    {
+      "id": "flow-primary",
+      "kind": "flow",
+      "selector": "first",
+      "expectedStatus": "answered",
+      "expectedEvidencePaths": [
+        "src/main/java/com/example/rules/web/OrderController.java",
+        "src/main/java/com/example/rules/service/OrderService.java"
+      ]
+    },
+    {
+      "id": "finding-primary",
+      "kind": "finding",
+      "selector": "first",
+      "expectedStatus": "answered",
+      "expectedEvidencePaths": [
+        "src/main/java/com/example/rules/service/OrderService.java",
+        "src/main/java/com/example/rules/repository/OrderRepository.java",
+        "src/main/java/com/example/rules/domain/Order.java"
+      ]
+    },
+    {
+      "id": "question-query-in-loop",
+      "kind": "question",
+      "question": "Quais consultas ao repositório são executadas dentro de laços em OrderService?",
+      "expectedStatus": "answered",
+      "expectedEvidencePaths": [
+        "src/main/java/com/example/rules/service/OrderService.java"
+      ]
+    },
+    {
+      "id": "question-orders-endpoint",
+      "kind": "question",
+      "question": "Como o endpoint HTTP /api/orders se relaciona com OrderService?",
+      "expectedStatus": "answered",
+      "expectedEvidencePaths": [
+        "src/main/java/com/example/rules/web/OrderController.java",
+        "src/main/java/com/example/rules/service/OrderService.java"
+      ]
+    }
+  ]
+}
