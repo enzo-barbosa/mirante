@@ -571,6 +571,18 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Criar projeto' }))
     expect(await screen.findByRole('link', { name: 'Novo' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir projeto' })
+    expect(dialog).toHaveTextContent('Novo')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Novo' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Excluir projeto' })).getByRole(
+        'button',
+        { name: 'Confirmar exclusão' },
+      ),
+    )
     expect(await screen.findByText(/Nenhum projeto ainda/)).toBeInTheDocument()
   })
 
