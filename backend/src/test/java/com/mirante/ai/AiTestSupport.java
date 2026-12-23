@@ -20,10 +20,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,7 +43,7 @@ final class AiTestSupport {
       SnapshotRepository snapshots,
       AnalysisRunRepository runs)
       throws Exception {
-    return seed(users, projects, snapshots, runs, null, null, null, null, false);
+    return seed(users, projects, snapshots, runs, null, null, null, null, false, null);
   }
 
   static Seed seedSucceeded(
@@ -54,7 +56,22 @@ final class AiTestSupport {
       JdbcClient jdbc,
       Path tempDir)
       throws Exception {
-    return seed(users, projects, snapshots, runs, pipeline, storage, jdbc, tempDir, true);
+    return seed(users, projects, snapshots, runs, pipeline, storage, jdbc, tempDir, true, null);
+  }
+
+  static Seed seedSucceededWithFixture(
+      AppUserRepository users,
+      ProjectRepository projects,
+      SnapshotRepository snapshots,
+      AnalysisRunRepository runs,
+      AnalysisPipelineService pipeline,
+      ArtifactStorage storage,
+      JdbcClient jdbc,
+      Path tempDir,
+      Path fixtureRoot)
+      throws Exception {
+    return seed(
+        users, projects, snapshots, runs, pipeline, storage, jdbc, tempDir, true, fixtureRoot);
   }
 
   private static Seed seed(
@@ -66,7 +83,8 @@ final class AiTestSupport {
       ArtifactStorage storage,
       JdbcClient jdbc,
       Path tempDir,
-      boolean succeeded)
+      boolean succeeded,
+      Path fixtureRoot)
       throws Exception {
     Instant now = Instant.now();
     UUID userId = UUID.randomUUID();
@@ -96,20 +114,37 @@ final class AiTestSupport {
       }
       Path snapshotDir = storage.root().resolve("snapshots").resolve(snapshotId.toString());
       Files.createDirectories(snapshotDir);
-      List<String> paths =
-          jdbc.sql("SELECT DISTINCT path FROM evidence WHERE run_id = :runId ORDER BY path")
-              .param("runId", runId)
-              .query(String.class)
-              .list();
-      StringBuilder lines = new StringBuilder();
-      for (int line = 1; line <= 200; line++) lines.append("linha ").append(line).append('\n');
-      for (String relative : paths) {
-        Path file = snapshotDir.resolve(relative);
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, lines.toString(), StandardCharsets.UTF_8);
+      if (fixtureRoot != null) {
+        copyFixtureSnapshot(fixtureRoot, snapshotDir);
+      } else {
+        List<String> paths =
+            jdbc.sql("SELECT DISTINCT path FROM evidence WHERE run_id = :runId ORDER BY path")
+                .param("runId", runId)
+                .query(String.class)
+                .list();
+        StringBuilder lines = new StringBuilder();
+        for (int line = 1; line <= 200; line++) lines.append("linha ").append(line).append('\n');
+        for (String relative : paths) {
+          Path file = snapshotDir.resolve(relative);
+          Files.createDirectories(file.getParent());
+          Files.writeString(file, lines.toString(), StandardCharsets.UTF_8);
+        }
       }
     }
     return new Seed(userId, projectId, snapshotId, runId, email);
+  }
+
+  private static void copyFixtureSnapshot(Path fixtureRoot, Path snapshotDir) throws Exception {
+    if (!Files.isDirectory(fixtureRoot)) {
+      throw new IllegalStateException("fixture de snapshot ausente: " + fixtureRoot);
+    }
+    try (Stream<Path> walk = Files.walk(fixtureRoot)) {
+      for (Path source : walk.filter(Files::isRegularFile).toList()) {
+        Path target = snapshotDir.resolve(fixtureRoot.relativize(source));
+        Files.createDirectories(target.getParent());
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+      }
+    }
   }
 
   static final class TestClient {
