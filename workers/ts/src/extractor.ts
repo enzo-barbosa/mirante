@@ -20,7 +20,27 @@ import type {
   SourceType,
 } from './facts.js'
 
-const IGNORED_DIRECTORIES = new Set(['node_modules', '.git', 'dist', 'build', 'coverage'])
+const IGNORED_DIRECTORIES = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'coverage',
+  'out',
+  '.next',
+  '.turbo',
+])
+const IGNORED_WORKSPACE_DIRECTORIES = new Set([
+  ...IGNORED_DIRECTORIES,
+  'data',
+  'test',
+  'tests',
+  '__tests__',
+  'fixtures',
+  '__fixtures__',
+  'e2e',
+  'playwright',
+])
 const HTTP_METHODS: Record<string, string> = {
   get: 'GET',
   post: 'POST',
@@ -114,15 +134,6 @@ function isInside(parent: string, child: string): boolean {
 
 function relativePath(parent: string, child: string): string {
   return toPosix(path.relative(parent, child))
-}
-
-function isRealDirectory(candidate: string): boolean {
-  try {
-    const stats = fs.lstatSync(candidate)
-    return stats.isDirectory() && !stats.isSymbolicLink()
-  } catch {
-    return false
-  }
 }
 
 function existsEntry(candidate: string): boolean {
@@ -359,31 +370,70 @@ function sanitizePatternList(
   return patterns
 }
 
-function loadTsconfig(
-  snapshotRoot: string,
-): { ok: true; config: LoadedConfig } | { ok: false; diagnostics: DiagnosticFact[] } {
-  const rootTsconfig = path.join(snapshotRoot, 'tsconfig.json')
-  const frontendDir = path.join(snapshotRoot, 'frontend')
-  const frontendTsconfig = path.join(frontendDir, 'tsconfig.json')
-  let workspaceRoot = snapshotRoot
-  let configPath = ''
-  if (isRealDirectory(frontendDir) && existsEntry(frontendTsconfig)) {
-    workspaceRoot = frontendDir
-    configPath = frontendTsconfig
-  } else if (existsEntry(rootTsconfig)) {
-    configPath = rootTsconfig
-  } else {
-    return {
-      ok: false,
-      diagnostics: [
-        {
-          code: 'TSCONFIG_NOT_FOUND',
+function discoverWorkspaces(snapshotRoot: string, diagnostics: DiagnosticFact[]): string[] {
+  const candidates: string[] = []
+  let entriesVisited = 0
+  let exceeded = false
+  const walk = (directory: string, depth: number): void => {
+    if (exceeded) return
+    if (depth > 12) return
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((left, right) => compareStrings(left.name, right.name))
+    for (const entry of entries) {
+      if (exceeded) return
+      entriesVisited++
+      if (entriesVisited > 20000) {
+        exceeded = true
+        diagnostics.push({
+          code: 'FRONTEND_DISCOVERY_LIMIT_EXCEEDED',
           severity: 'warning',
-          message: 'tsconfig.json não encontrado no snapshot',
-        },
-      ],
+          message: 'Limite de entradas na descoberta de workspaces frontend excedido',
+          details: { maxEntries: 20000 },
+        })
+        return
+      }
+      const abs = path.join(directory, entry.name)
+      if (entry.isSymbolicLink()) {
+        if (entry.name === 'tsconfig.json') candidates.push(directory)
+        continue
+      }
+      if (entry.isDirectory()) {
+        if (!IGNORED_WORKSPACE_DIRECTORIES.has(entry.name)) walk(abs, depth + 1)
+        continue
+      }
+      if (entry.isFile() && entry.name === 'tsconfig.json') candidates.push(directory)
     }
   }
+  walk(snapshotRoot, 0)
+  const sorted = [...new Set(candidates)].sort((left, right) =>
+    compareStrings(relativePath(snapshotRoot, left), relativePath(snapshotRoot, right)),
+  )
+  const leaves = sorted.filter(
+    (directory) =>
+      !sorted.some((other) => other !== directory && isInside(directory, other)),
+  )
+  if (leaves.length > 20) {
+    diagnostics.push({
+      code: 'FRONTEND_WORKSPACE_LIMIT_EXCEEDED',
+      severity: 'warning',
+      message: 'Limite de workspaces frontend excedido; workspaces extras ignorados',
+      details: { maxWorkspaces: 20 },
+    })
+    return leaves.slice(0, 20)
+  }
+  return leaves
+}
+
+function loadWorkspaceConfig(
+  snapshotRoot: string,
+  workspaceRoot: string,
+): { ok: true; config: LoadedConfig } | { ok: false; diagnostics: DiagnosticFact[] } {
+  const configPath = path.join(workspaceRoot, 'tsconfig.json')
   const workspaceSnapshotRel = relativePath(snapshotRoot, workspaceRoot)
   const configSnapshotRel = relativePath(snapshotRoot, configPath)
   const diagnostics: DiagnosticFact[] = []
@@ -1239,6 +1289,7 @@ function extractHttpCallsAndRenders(
 function moduleInfo(
   snapshotRoot: string,
   config: LoadedConfig,
+  usedModuleKeys: Set<string>,
 ): { node: NodeFact; key: string } {
   const packagePath = path.join(config.workspaceRoot, 'package.json')
   let packageName: string | null = null
@@ -1279,7 +1330,12 @@ function moduleInfo(
       sourceType: 'manifest',
     }
   }
-  const key = `module:frontend:${fallbackName}`
+  let key = `module:frontend:${fallbackName}`
+  if (usedModuleKeys.has(key)) {
+    const suffix = sha256Hex(config.workspaceSnapshotRel || '.').slice(0, 8)
+    key = `${key}:${suffix}`
+  }
+  usedModuleKeys.add(key)
   const metadata: Record<string, unknown> = {
     name: fallbackName,
     path: config.workspaceSnapshotRel === '' ? '.' : config.workspaceSnapshotRel,
@@ -1467,11 +1523,98 @@ export function extractFacts(rootPath: string): FactsArtifact {
   if (!fs.statSync(snapshotRoot).isDirectory()) {
     throw new Error('Raiz do snapshot inválida')
   }
-  const loaded = loadTsconfig(snapshotRoot)
-  if (!loaded.ok) return emptyFacts(loaded.diagnostics)
-  const config = loaded.config
+  const discoveryDiagnostics: DiagnosticFact[] = []
+  const workspaceRoots = discoverWorkspaces(snapshotRoot, discoveryDiagnostics)
+  if (workspaceRoots.length === 0) {
+    return emptyFacts([
+      ...discoveryDiagnostics,
+      {
+        code: 'TSCONFIG_NOT_FOUND',
+        severity: 'warning',
+        message: 'tsconfig.json não encontrado no snapshot',
+      },
+    ])
+  }
+  const usedModuleKeys = new Set<string>()
+  const factsList: FactsArtifact[] = []
+  const failedDiagnostics: DiagnosticFact[] = []
+  for (const workspaceRoot of workspaceRoots) {
+    const loaded = loadWorkspaceConfig(snapshotRoot, workspaceRoot)
+    if (!loaded.ok) {
+      failedDiagnostics.push(...loaded.diagnostics)
+      continue
+    }
+    factsList.push(extractWorkspaceFacts(snapshotRoot, loaded.config, usedModuleKeys))
+  }
+  if (factsList.length === 0) {
+    return emptyFacts([...discoveryDiagnostics, ...failedDiagnostics])
+  }
+  if (
+    factsList.length === 1 &&
+    discoveryDiagnostics.length === 0 &&
+    failedDiagnostics.length === 0
+  ) {
+    return factsList[0]
+  }
+  return mergeWorkspaceFacts(factsList, [...discoveryDiagnostics, ...failedDiagnostics])
+}
+
+function compareHttpCalls(left: HttpCallFact, right: HttpCallFact): number {
+  const leftEvidence = left.evidence[0]
+  const rightEvidence = right.evidence[0]
+  return (
+    compareStrings(left.callerKey, right.callerKey) ||
+    compareStrings(left.httpMethod, right.httpMethod) ||
+    compareStrings(left.url, right.url) ||
+    compareStrings(left.urlKind, right.urlKind) ||
+    compareStrings(leftEvidence?.path ?? '', rightEvidence?.path ?? '') ||
+    (leftEvidence?.startLine ?? 0) - (rightEvidence?.startLine ?? 0) ||
+    (leftEvidence?.startCol ?? 0) - (rightEvidence?.startCol ?? 0) ||
+    (leftEvidence?.endLine ?? 0) - (rightEvidence?.endLine ?? 0) ||
+    (leftEvidence?.endCol ?? 0) - (rightEvidence?.endCol ?? 0)
+  )
+}
+
+function mergeWorkspaceFacts(
+  factsList: FactsArtifact[],
+  extraDiagnostics: DiagnosticFact[],
+): FactsArtifact {
+  const nodeByKey = new Map<string, NodeFact>()
+  const edgeByKey = new Map<string, EdgeFact>()
+  const httpCalls: HttpCallFact[] = []
+  const diagnostics: DiagnosticFact[] = [...extraDiagnostics]
+  const metrics: Record<string, number> = {}
+  for (const facts of factsList) {
+    for (const node of facts.nodes) nodeByKey.set(node.key, node)
+    for (const edge of facts.edges) edgeByKey.set(edge.key, edge)
+    httpCalls.push(...facts.httpCalls)
+    diagnostics.push(...facts.diagnostics)
+    for (const [key, value] of Object.entries(facts.coverage.metrics)) {
+      metrics[key] = (metrics[key] ?? 0) + value
+    }
+  }
+  const sortedMetrics: Record<string, number> = {}
+  for (const key of Object.keys(metrics).sort(compareStrings)) sortedMetrics[key] = metrics[key]
+  return {
+    factsVersion: FACTS_VERSION,
+    workerId: WORKER_ID,
+    workerVersion: WORKER_VERSION,
+    language: LANGUAGE,
+    nodes: [...nodeByKey.values()].sort((left, right) => compareStrings(left.key, right.key)),
+    edges: [...edgeByKey.values()].sort((left, right) => compareStrings(left.key, right.key)),
+    httpCalls: httpCalls.sort(compareHttpCalls),
+    diagnostics: sortDiagnostics(diagnostics),
+    coverage: { metrics: sortedMetrics },
+  }
+}
+
+function extractWorkspaceFacts(
+  snapshotRoot: string,
+  config: LoadedConfig,
+  usedModuleKeys: Set<string>,
+): FactsArtifact {
   const diagnostics: DiagnosticFact[] = [...config.diagnostics]
-  const module = moduleInfo(snapshotRoot, config)
+  const module = moduleInfo(snapshotRoot, config, usedModuleKeys)
   const walked = safeWalkSourceFiles(snapshotRoot, config.workspaceRoot, diagnostics)
   const explicitFiles = new Set<string>()
   if (config.files) {
