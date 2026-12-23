@@ -12,6 +12,7 @@ import {
 } from '../../lib/architectureQuery'
 import { buildFlowGraph, flowStepBadge } from '../../lib/flowModel'
 import { findingBadgeForFlow, findingBadgeLabel, indexFindings, stepFindingCount } from '../../lib/findingsModel'
+import { aiPath, defaultAiQuery } from '../../lib/aiQuery'
 import { defaultFlowsQuery, flowsPath, parseFlowsQuery } from '../../lib/flowsQuery'
 import { derivationLabel } from '../../lib/format'
 import { Link, useRouter } from '../../lib/router'
@@ -211,7 +212,20 @@ export function FlowsView({ runId }: { runId: string }) {
                     <span className="code-inline">{detail.key}</span>
                   </p>
                 </div>
-                {detail.truncated ? <span className="badge">truncado</span> : null}
+                <div className="card__actions">
+                  {detail.truncated ? <span className="badge">truncado</span> : null}
+                  <Link
+                    className="button button--secondary"
+                    to={aiPath(runId, {
+                      ...defaultAiQuery(),
+                      targetKind: 'flow',
+                      targetKey: detail.key,
+                    })}
+                    aria-label={`Explicar fluxo ${detail.entryNode.name} com IA`}
+                  >
+                    Explicar fluxo com IA
+                  </Link>
+                </div>
               </div>
 
               {detail.truncated ? (

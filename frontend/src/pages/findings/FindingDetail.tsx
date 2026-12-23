@@ -1,4 +1,5 @@
 import type { Finding } from '../../api/client'
+import { aiPath, defaultAiQuery } from '../../lib/aiQuery'
 import { architecturePath, defaultArchitectureQuery } from '../../lib/architectureQuery'
 import { categoryLabel, confidenceLabel } from '../../lib/findingsModel'
 import { flowsPath } from '../../lib/flowsQuery'
@@ -36,9 +37,22 @@ export function FindingDetail({
     <aside className="side-panel finding-detail" aria-label="Detalhe do achado">
       <div className="side-panel__header">
         <h2>Detalhe do achado</h2>
-        <button type="button" className="button button--ghost" onClick={onClose}>
-          Fechar achado
-        </button>
+        <div className="card__actions">
+          <Link
+            className="button button--secondary"
+            to={aiPath(runId, {
+              ...defaultAiQuery(),
+              targetKind: 'finding',
+              targetKey: finding.key,
+            })}
+            aria-label={`Explicar achado ${finding.title} com IA`}
+          >
+            Explicar achado com IA
+          </Link>
+          <button type="button" className="button button--ghost" onClick={onClose}>
+            Fechar achado
+          </button>
+        </div>
       </div>
 
       <div className="finding-detail__heading">

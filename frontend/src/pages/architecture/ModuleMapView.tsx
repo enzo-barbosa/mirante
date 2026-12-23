@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { ModuleMap, ModuleOverview } from '../../api/client'
 import { EmptyState, ErrorBanner, LoadingState } from '../../components/Feedback'
+import { Link } from '../../lib/router'
+import { aiPath, defaultAiQuery } from '../../lib/aiQuery'
 import { FindingsBadgeNotice } from '../../components/FindingsBadgeNotice'
 import { GraphCanvas } from '../../components/GraphCanvas'
 import { DEFAULT_NEIGHBOR_LIMIT } from '../../lib/architectureQuery'
@@ -220,22 +222,35 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
             {map.module.qualifiedName ?? map.module.key} · {map.module.layer ?? 'sem camada'}
           </p>
         </div>
-        <div className="field field--inline">
-          <label htmlFor="module-map-limit">Limite da projeção</label>
-          <select
-            id="module-map-limit"
-            value={currentLimit}
-            onChange={(event) => {
-              const value = Number(event.target.value)
-              onNavigate({ limit: value === DEFAULT_NEIGHBOR_LIMIT ? null : value })
-            }}
+        <div className="card__actions">
+          <div className="field field--inline">
+            <label htmlFor="module-map-limit">Limite da projeção</label>
+            <select
+              id="module-map-limit"
+              value={currentLimit}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                onNavigate({ limit: value === DEFAULT_NEIGHBOR_LIMIT ? null : value })
+              }}
+            >
+              {LIMIT_OPTIONS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Link
+            className="button button--secondary"
+            to={aiPath(runId, {
+              ...defaultAiQuery(),
+              targetKind: 'module',
+              targetKey: map.module.key,
+            })}
+            aria-label={`Explicar módulo ${map.module.name} com IA`}
           >
-            {LIMIT_OPTIONS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
+            Explicar módulo com IA
+          </Link>
         </div>
       </div>
 

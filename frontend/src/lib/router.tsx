@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 
-export type RunSection = 'architecture' | 'flows' | 'findings'
+export type RunSection = 'architecture' | 'flows' | 'findings' | 'ai'
 
 export type Route =
   | { name: 'login' }
@@ -30,7 +30,12 @@ export function parseRoute(pathname: string): Route {
     if (segments.length === 2) {
       return { name: 'run', runId: segments[1], section: 'architecture' }
     }
-    if (segments[2] === 'architecture' || segments[2] === 'flows' || segments[2] === 'findings') {
+    if (
+      segments[2] === 'architecture' ||
+      segments[2] === 'flows' ||
+      segments[2] === 'findings' ||
+      segments[2] === 'ai'
+    ) {
       return { name: 'run', runId: segments[1], section: segments[2] }
     }
   }

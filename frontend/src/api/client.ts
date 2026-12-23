@@ -305,6 +305,64 @@ export interface Findings {
   items: Finding[]
 }
 
+export type AiTargetKind = 'module' | 'flow' | 'finding'
+
+export interface AiStatus {
+  enabled: boolean
+  providerName: string
+  consentRequired: boolean
+  dailyRequestsUsed: number
+  dailyRequestsLimit: number
+  dailyTokensUsed: number
+  dailyTokensLimit: number
+  globalBudgetExhausted: boolean
+}
+
+export interface ExplanationCitation {
+  evidenceId: string
+  quote: string
+}
+
+export interface ExplanationClaim {
+  text: string
+  citations: ExplanationCitation[]
+}
+
+export interface ExplanationModel {
+  provider: string
+  modelId: string
+}
+
+export interface ExplanationManifest {
+  runId: string
+  kind: string
+  targetKey: string | null
+  contextVersion: string
+  nodeKeys: string[]
+  edgeKeys: string[]
+  flowKeys: string[]
+  findingKeys: string[]
+  evidenceIds: string[]
+  estimatedTokens: number
+  tokenBudget: number
+  truncated: boolean
+  redactions: number
+  omittedEvidence: number
+}
+
+export interface Explanation {
+  schemaVersion: string
+  kind: 'module' | 'flow' | 'finding' | 'question'
+  targetKey: string | null
+  status: 'answered' | 'insufficient_evidence'
+  claims: ExplanationClaim[]
+  gaps: string[]
+  fallback: string | null
+  model: ExplanationModel
+  promptVersion: string
+  contextManifest: ExplanationManifest
+}
+
 export interface SnippetLine {
   line: number
   text: string
@@ -504,6 +562,25 @@ export const api = {
     request<Flows>(`/api/runs/${encodeURIComponent(runId)}/flows`, { signal }),
   findings: (runId: string, signal?: AbortSignal) =>
     request<Findings>(`/api/runs/${encodeURIComponent(runId)}/findings`, { signal }),
+  aiStatus: (runId: string, signal?: AbortSignal) =>
+    request<AiStatus>(`/api/runs/${encodeURIComponent(runId)}/ai/status`, { signal }),
+  explain: (
+    runId: string,
+    kind: AiTargetKind,
+    targetKey: string,
+    signal?: AbortSignal,
+  ) =>
+    request<Explanation>(`/api/runs/${encodeURIComponent(runId)}/explanations`, {
+      method: 'POST',
+      body: { kind, targetKey, consent: true },
+      signal,
+    }),
+  ask: (runId: string, question: string, signal?: AbortSignal) =>
+    request<Explanation>(`/api/runs/${encodeURIComponent(runId)}/questions`, {
+      method: 'POST',
+      body: { question, consent: true },
+      signal,
+    }),
   flowDetail: (runId: string, key: string, signal?: AbortSignal) =>
     request<FlowDetail>(
       withQuery(`/api/runs/${encodeURIComponent(runId)}/flows/detail`, { key }),

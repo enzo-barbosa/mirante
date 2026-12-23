@@ -49,7 +49,9 @@ function AppRoutes() {
           ? 'Arquitetura'
           : route.section === 'flows'
             ? 'Fluxos'
-            : 'Achados'
+            : route.section === 'findings'
+              ? 'Achados'
+              : 'IA'
       title = `${section} — Análise — Mirante`
     } else {
       title = 'Página não encontrada — Mirante'
