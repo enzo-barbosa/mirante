@@ -221,6 +221,72 @@ class AiQuotaServiceIntegrationTest {
     assertThat(quota.globalBudgetExhausted(Instant.parse("2030-06-30T23:59:59Z"))).isFalse();
   }
 
+  @Test
+  void reservesAndSettlesIncrementalCallsInSameUsageRow() {
+    Seed seed = seed();
+    Instant now = Instant.parse("2030-08-10T12:00:00Z");
+    AiQuotaService.Reservation reservation =
+        quota.reserve(seed.userId(), seed.runId(), "question", "p", "m", 100, 50, now);
+    AiQuotaService.PendingCall first = quota.initialPending(reservation);
+    AiQuotaService.PendingCall second = quota.pending(120, 50);
+    quota.addPending(reservation, second, now);
+
+    UsageRow withSecond = row(reservation.id());
+    assertThat(withSecond.status()).isEqualTo("reserved");
+    assertThat(withSecond.promptTokens()).isEqualTo(220);
+    assertThat(withSecond.completionTokens()).isEqualTo(100);
+    assertThat(withSecond.totalTokens()).isEqualTo(320);
+    assertThat(withSecond.costMicros()).isEqualTo(840);
+
+    AiQuotaService.PendingCall settledFirst = quota.settle(reservation, first, 80, 20);
+    assertThat(settledFirst.promptTokens()).isEqualTo(80);
+    assertThat(settledFirst.completionTokens()).isEqualTo(20);
+    assertThat(settledFirst.costMicros()).isEqualTo(240);
+    UsageRow afterFirst = row(reservation.id());
+    assertThat(afterFirst.promptTokens()).isEqualTo(200);
+    assertThat(afterFirst.completionTokens()).isEqualTo(70);
+    assertThat(afterFirst.totalTokens()).isEqualTo(270);
+    assertThat(afterFirst.costMicros()).isEqualTo(680);
+
+    quota.settle(reservation, second, 70, 10);
+    UsageRow afterSecond = row(reservation.id());
+    assertThat(afterSecond.promptTokens()).isEqualTo(150);
+    assertThat(afterSecond.completionTokens()).isEqualTo(30);
+    assertThat(afterSecond.totalTokens()).isEqualTo(180);
+    assertThat(afterSecond.costMicros()).isEqualTo(420);
+    quota.finalizeStatus(reservation, true);
+    assertThat(row(reservation.id()).status()).isEqualTo("succeeded");
+    assertThat(countUsage(seed.userId())).isEqualTo(1);
+  }
+
+  @Test
+  void incrementalPendingRespectsQuotaAndKeepsReservationOnFailure() {
+    Seed seed = seed();
+    Instant now = Instant.parse("2030-09-10T12:00:00Z");
+    AiQuotaService.Reservation reservation =
+        quota.reserve(seed.userId(), seed.runId(), "question", "p", "m", 100, 50, now);
+    assertThatThrownBy(
+            () -> quota.addPending(reservation, quota.pending(800, 200), now))
+        .isInstanceOf(ApiException.class)
+        .extracting(e -> ((ApiException) e).code())
+        .isEqualTo("AI_QUOTA_EXCEEDED");
+    UsageRow unchanged = row(reservation.id());
+    assertThat(unchanged.status()).isEqualTo("reserved");
+    assertThat(unchanged.totalTokens()).isEqualTo(150);
+    assertThat(unchanged.costMicros()).isEqualTo(400);
+    quota.finalizeStatus(reservation, false);
+    assertThat(row(reservation.id()).status()).isEqualTo("failed");
+  }
+
+  private long countUsage(UUID userId) {
+    Long count =
+        jdbc.sql("SELECT count(*) FROM ai_usage WHERE user_id = :userId")
+            .param("userId", userId)
+            .query(Long.class)
+            .single();
+    return count == null ? 0 : count;
+  }
+
   private UsageRow row(UUID id) {
     return jdbc.sql(
             "SELECT status, prompt_tokens, completion_tokens, total_tokens, cost_micros FROM ai_usage WHERE id = :id")

@@ -16,10 +16,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AiController {
 
   private final AiExplanationService service;
+  private final AiQuestionService questionService;
   private final CurrentUserService currentUser;
 
-  public AiController(AiExplanationService service, CurrentUserService currentUser) {
+  public AiController(
+      AiExplanationService service,
+      AiQuestionService questionService,
+      CurrentUserService currentUser) {
     this.service = service;
+    this.questionService = questionService;
     this.currentUser = currentUser;
   }
 
@@ -30,6 +35,15 @@ public class AiController {
       Authentication authentication) {
     UUID ownerId = currentUser.requireUserId(authentication);
     return service.explain(ownerId, runId, request);
+  }
+
+  @PostMapping("/questions")
+  public Explanation ask(
+      @PathVariable UUID runId,
+      @RequestBody(required = false) AiDtos.QuestionRequest request,
+      Authentication authentication) {
+    UUID ownerId = currentUser.requireUserId(authentication);
+    return questionService.ask(ownerId, runId, request);
   }
 
   @GetMapping("/ai/status")

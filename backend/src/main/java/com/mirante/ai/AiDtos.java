@@ -7,6 +7,8 @@ public final class AiDtos {
 
   public record ExplanationRequest(String kind, String targetKey, Boolean consent) {}
 
+  public record QuestionRequest(String question, Boolean consent) {}
+
   public record AiStatusView(
       boolean enabled,
       String providerName,

@@ -2,6 +2,7 @@ package com.mirante.ai;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -86,6 +87,55 @@ public class AiUsageRepository {
         .update();
   }
 
+  public Optional<UsageRow> findForUpdate(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT user_id, run_id, status, prompt_tokens, completion_tokens,
+              total_tokens, cost_micros
+            FROM ai_usage
+            WHERE id = :id
+            FOR UPDATE
+            """)
+        .param("id", id)
+        .query(
+            (rs, rowNum) ->
+                new UsageRow(
+                    rs.getObject("user_id", UUID.class),
+                    rs.getObject("run_id", UUID.class),
+                    rs.getString("status"),
+                    rs.getInt("prompt_tokens"),
+                    rs.getInt("completion_tokens"),
+                    rs.getInt("total_tokens"),
+                    rs.getLong("cost_micros")))
+        .list()
+        .stream()
+        .findFirst();
+  }
+
+  public void updateUsage(
+      UUID id, int promptTokens, int completionTokens, int totalTokens, long costMicros) {
+    jdbc.sql(
+            """
+            UPDATE ai_usage
+            SET prompt_tokens = :promptTokens, completion_tokens = :completionTokens,
+              total_tokens = :totalTokens, cost_micros = :costMicros
+            WHERE id = :id
+            """)
+        .param("id", id)
+        .param("promptTokens", promptTokens)
+        .param("completionTokens", completionTokens)
+        .param("totalTokens", totalTokens)
+        .param("costMicros", costMicros)
+        .update();
+  }
+
+  public void updateStatus(UUID id, String status) {
+    jdbc.sql("UPDATE ai_usage SET status = :status WHERE id = :id")
+        .param("id", id)
+        .param("status", status)
+        .update();
+  }
+
   public void complete(
       UUID id,
       String status,
@@ -111,4 +161,13 @@ public class AiUsageRepository {
   }
 
   public record UsageTotals(long requests, long tokens, long costMicros) {}
+
+  public record UsageRow(
+      UUID userId,
+      UUID runId,
+      String status,
+      int promptTokens,
+      int completionTokens,
+      int totalTokens,
+      long costMicros) {}
 }

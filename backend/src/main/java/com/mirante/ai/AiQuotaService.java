@@ -56,6 +56,129 @@ public class AiQuotaService {
 
   public record DailyUsage(long requestsUsed, long tokensUsed) {}
 
+  public record PendingCall(
+      int promptTokens, int completionTokens, int totalTokens, long costMicros) {}
+
+  public PendingCall initialPending(Reservation reservation) {
+    if (reservation == null) throw new IllegalArgumentException("Reserva ausente");
+    return new PendingCall(
+        reservation.promptTokens(),
+        reservation.completionTokens(),
+        reservation.totalTokens(),
+        reservation.costMicros());
+  }
+
+  public PendingCall pending(int estimatedPromptTokens, int maxOutputTokens) {
+    if (estimatedPromptTokens < 0 || maxOutputTokens <= 0) {
+      throw new IllegalArgumentException("Estimativa de tokens inválida");
+    }
+    int total = saturatedSum(estimatedPromptTokens, maxOutputTokens);
+    long cost = costMicros(estimatedPromptTokens, maxOutputTokens);
+    return new PendingCall(estimatedPromptTokens, maxOutputTokens, total, cost);
+  }
+
+  /**
+   * Adiciona a reserva de mais uma chamada do provedor à mesma linha da interação, sob o lock
+   * global de uso, revalidando quota diária de tokens e teto mensal.
+   */
+  public void addPending(Reservation reservation, PendingCall pending, Instant now) {
+    if (reservation == null || pending == null) {
+      throw new IllegalArgumentException("Reserva/pendência ausentes");
+    }
+    if (pending.promptTokens() < 0 || pending.completionTokens() <= 0) {
+      throw new IllegalArgumentException("Pendência de tokens inválida");
+    }
+    Instant effectiveNow = now == null ? Instant.now() : now;
+    transactions.executeWithoutResult(
+        status -> {
+          jdbc.sql("SELECT pg_advisory_xact_lock(:lockKey)")
+              .param("lockKey", AI_USAGE_ADVISORY_LOCK)
+              .query((rs, rowNum) -> Boolean.TRUE)
+              .list();
+          AiUsageRepository.UsageRow row =
+              usageRepository
+                  .findForUpdate(reservation.id())
+                  .orElseThrow(() -> new IllegalStateException("Uso de IA ausente"));
+          if (!"reserved".equals(row.status())) {
+            throw new IllegalStateException("Uso de IA não está reservado");
+          }
+          int newPrompt = addInt(row.promptTokens(), pending.promptTokens());
+          int newCompletion = addInt(row.completionTokens(), pending.completionTokens());
+          int newTotal = saturatedSum(newPrompt, newCompletion);
+          long newCost = addLong(row.costMicros(), pending.costMicros());
+          long dailyTokens = properties.getDailyTokensPerUser();
+          if (newTotal > dailyTokens) throw quotaExceeded();
+          AiUsageRepository.UsageTotals usage =
+              usageRepository.userUsage(
+                  row.userId(), startOfDayUtc(effectiveNow), startOfNextDayUtc(effectiveNow));
+          long otherTokens = Math.max(0L, usage.tokens() - row.totalTokens());
+          if (otherTokens > dailyTokens - newTotal) throw quotaExceeded();
+          long budgetMicros = budgetMicros();
+          long spent =
+              usageRepository.globalCostMicros(
+                  startOfMonthUtc(effectiveNow), startOfNextMonthUtc(effectiveNow));
+          long otherCost = Math.max(0L, spent - row.costMicros());
+          if (newCost > budgetMicros || otherCost > budgetMicros - newCost) {
+            throw budgetExceeded();
+          }
+          usageRepository.updateUsage(
+              reservation.id(), newPrompt, newCompletion, newTotal, newCost);
+        });
+  }
+
+  /**
+   * Substitui a reserva da chamada recém-concluída pelo uso real retornado (ou mantém a reserva
+   * quando o provedor omite usage), atualizando a mesma linha da interação.
+   */
+  public PendingCall settle(
+      Reservation reservation,
+      PendingCall pending,
+      Integer actualPromptTokens,
+      Integer actualCompletionTokens) {
+    if (reservation == null || pending == null) {
+      throw new IllegalArgumentException("Reserva/pendência ausentes");
+    }
+    boolean hasUsage =
+        actualPromptTokens != null
+            && actualCompletionTokens != null
+            && actualPromptTokens >= 0
+            && actualCompletionTokens >= 0;
+    PendingCall actual =
+        hasUsage
+            ? new PendingCall(
+                actualPromptTokens,
+                actualCompletionTokens,
+                saturatedSum(actualPromptTokens, actualCompletionTokens),
+                costMicros(actualPromptTokens, actualCompletionTokens))
+            : pending;
+    transactions.executeWithoutResult(
+        status -> {
+          AiUsageRepository.UsageRow row =
+              usageRepository
+                  .findForUpdate(reservation.id())
+                  .orElseThrow(() -> new IllegalStateException("Uso de IA ausente"));
+          if (!"reserved".equals(row.status())) {
+            throw new IllegalStateException("Uso de IA não está reservado");
+          }
+          int newPrompt =
+              Math.max(0, row.promptTokens() - pending.promptTokens()) + actual.promptTokens();
+          int newCompletion =
+              Math.max(0, row.completionTokens() - pending.completionTokens())
+                  + actual.completionTokens();
+          int newTotal = saturatedSum(newPrompt, newCompletion);
+          long newCost =
+              Math.max(0L, row.costMicros() - pending.costMicros()) + actual.costMicros();
+          usageRepository.updateUsage(
+              reservation.id(), newPrompt, newCompletion, newTotal, newCost);
+        });
+    return actual;
+  }
+
+  public void finalizeStatus(Reservation reservation, boolean success) {
+    if (reservation == null) throw new IllegalArgumentException("Reserva ausente");
+    usageRepository.updateStatus(reservation.id(), success ? "succeeded" : "failed");
+  }
+
   public Reservation reserve(
       UUID userId,
       UUID runId,
@@ -220,6 +343,18 @@ public class AiQuotaService {
   private static int saturatedSum(int left, int right) {
     long sum = (long) left + right;
     return sum > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) sum;
+  }
+
+  private static int addInt(int left, int right) {
+    long sum = (long) left + right;
+    if (sum > Integer.MAX_VALUE) throw quotaExceeded();
+    return (int) sum;
+  }
+
+  private static long addLong(long left, long right) {
+    if (right > 0 && left > Long.MAX_VALUE - right) throw budgetExceeded();
+    long sum = left + right;
+    return sum < 0 ? Long.MAX_VALUE : sum;
   }
 
   private static ApiException quotaExceeded() {

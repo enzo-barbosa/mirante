@@ -244,6 +244,127 @@ class OpenAiCompatibleClientTest {
   }
 
   @Test
+  void sendsToolsAndParsesToolCallsWithoutResponseFormat() throws Exception {
+    AtomicReference<String> requestBody = new AtomicReference<>();
+    HttpServer server = server();
+    server.createContext(
+        "/tools/chat/completions",
+        exchange -> {
+          requestBody.set(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          respond(
+              exchange,
+              200,
+              """
+              {"choices":[{"message":{"role":"assistant","content":null,
+                "tool_calls":[{"id":"call-1","type":"function",
+                  "function":{"name":"read_span","arguments":"{\\"evidenceId\\":\\"ev-1\\"}"}}]}}],
+               "usage":{"prompt_tokens":20,"completion_tokens":5}}
+              """);
+        });
+    server.start();
+    try {
+      AiCompletionRequest request =
+          new AiCompletionRequest(
+              "model-x",
+              List.of(
+                  new AiCompletionRequest.Message("system", "regras"),
+                  new AiCompletionRequest.Message("user", "dados"),
+                  new AiCompletionRequest.Message(
+                      "assistant",
+                      null,
+                      List.of(new AiProviderClient.ToolCall("call-1", "read_span", "{\"evidenceId\":\"ev-1\"}")),
+                      null),
+                  new AiCompletionRequest.Message("tool", "{\"ok\":true}", List.of(), "call-1")),
+              200,
+              List.of(
+                  new AiCompletionRequest.ToolDefinition(
+                      "read_span",
+                      "Lê trecho",
+                      Map.of("type", "object", "properties", Map.of("evidenceId", Map.of("type", "string"))))),
+              false);
+      OpenAiCompatibleClient client =
+          clientFor(
+              "http://127.0.0.1:" + server.getAddress().getPort(), "/tools");
+      AiProviderClient.AiCompletion completion =
+          client.complete(request, Duration.ofSeconds(1));
+
+      assertThat(completion.content()).isNull();
+      assertThat(completion.toolCalls()).hasSize(1);
+      assertThat(completion.toolCalls().get(0).id()).isEqualTo("call-1");
+      assertThat(completion.toolCalls().get(0).name()).isEqualTo("read_span");
+      assertThat(completion.toolCalls().get(0).argumentsJson()).isEqualTo("{\"evidenceId\":\"ev-1\"}");
+      assertThat(completion.promptTokens()).isEqualTo(20);
+      assertThat(completion.completionTokens()).isEqualTo(5);
+      assertThat(completion.totalTokens()).isEqualTo(25);
+
+      JsonNode body = MAPPER.readTree(requestBody.get());
+      assertThat(body.has("response_format")).isFalse();
+      assertThat(body.path("tool_choice").asString()).isEqualTo("auto");
+      assertThat(body.path("tools")).hasSize(1);
+      assertThat(body.path("tools").get(0).path("type").asString()).isEqualTo("function");
+      assertThat(body.path("tools").get(0).path("function").path("name").asString())
+          .isEqualTo("read_span");
+      JsonNode messages = body.path("messages");
+      assertThat(messages.get(2).path("tool_calls")).hasSize(1);
+      assertThat(messages.get(2).path("tool_calls").get(0).path("id").asString()).isEqualTo("call-1");
+      assertThat(messages.get(2).path("tool_calls").get(0).path("function").path("arguments").asString())
+          .isEqualTo("{\"evidenceId\":\"ev-1\"}");
+      assertThat(messages.get(3).path("tool_call_id").asString()).isEqualTo("call-1");
+      assertThat(messages.get(3).path("content").asString()).isEqualTo("{\"ok\":true}");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void rejectsInvalidToolCallResponses() throws Exception {
+    HttpServer server = server();
+    server.createContext(
+        "/too-many/chat/completions",
+        exchange ->
+            respond(
+                exchange,
+                200,
+                tooManyToolCallsJson()));
+    server.createContext(
+        "/missing-id/chat/completions",
+        exchange ->
+            respond(
+                exchange,
+                200,
+                "{\"choices\":[{\"message\":{\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"read_span\",\"arguments\":\"{}\"}}]}}]}"));
+    server.createContext(
+        "/bad-arguments/chat/completions",
+        exchange ->
+            respond(
+                exchange,
+                200,
+                "{\"choices\":[{\"message\":{\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"read_span\",\"arguments\":{}}}]}}]}"));
+    server.start();
+    try {
+      String base = "http://127.0.0.1:" + server.getAddress().getPort();
+      assertProviderFails(() -> clientFor(base, "/too-many").complete(request(), Duration.ofSeconds(1)));
+      assertProviderFails(() -> clientFor(base, "/missing-id").complete(request(), Duration.ofSeconds(1)));
+      assertProviderFails(() -> clientFor(base, "/bad-arguments").complete(request(), Duration.ofSeconds(1)));
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private static String tooManyToolCallsJson() {
+    StringBuilder calls = new StringBuilder();
+    for (int i = 0; i < 9; i++) {
+      if (i > 0) calls.append(',');
+      calls.append(
+          "{\"id\":\"c"
+              + i
+              + "\",\"type\":\"function\",\"function\":{\"name\":\"read_span\",\"arguments\":\"{}\"}}");
+    }
+    return "{\"choices\":[{\"message\":{\"tool_calls\":[" + calls + "]}}]}";
+  }
+
+  @Test
   void exceptionMessagesDoNotContainSecretOrPayload() throws Exception {
     HttpServer server = server();
     server.createContext("/chat/completions", exchange -> respond(exchange, 401, "{\"error\":\"secret-body\"}"));
