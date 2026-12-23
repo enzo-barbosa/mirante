@@ -32,14 +32,20 @@ public final class MigrationTableReader {
   public record TableRef(String key, String schema, String name) {}
 
   public static List<TableRef> read(Path root, String moduleKey, FactCollector collector) {
-    Path dir = root.resolve("src/main/resources/db/migration");
+    return read(root, root, moduleKey, collector);
+  }
+
+  public static List<TableRef> read(
+      Path snapshotRoot, Path moduleRoot, String moduleKey, FactCollector collector) {
+    Path dir = moduleRoot.resolve("src/main/resources/db/migration");
+    String dirRelative = Span.normalizeRelative(snapshotRoot, dir);
     if (Files.isSymbolicLink(dir)) {
       collector.addDiagnostic(
           new DiagnosticFact(
               "FILE_SYMLINK_IGNORED",
               "warning",
               "Diretório de migrations é symlink; ignorado",
-              "src/main/resources/db/migration",
+              dirRelative,
               null,
               null,
               null,
@@ -53,7 +59,10 @@ public final class MigrationTableReader {
       entries =
           stream
               .filter(p -> !p.equals(dir))
-              .sorted((a, b) -> root.relativize(a).toString().compareTo(root.relativize(b).toString()))
+              .sorted(
+                  (a, b) ->
+                      Span.normalizeRelative(snapshotRoot, a)
+                          .compareTo(Span.normalizeRelative(snapshotRoot, b)))
               .toList();
     } catch (Exception e) {
       collector.addDiagnostic(
@@ -61,7 +70,7 @@ public final class MigrationTableReader {
               "MIGRATION_READ_ERROR",
               "warning",
               "Falha ao listar migrations: " + e.getClass().getSimpleName(),
-              "src/main/resources/db/migration",
+              dirRelative,
               null,
               null,
               null,
@@ -71,7 +80,7 @@ public final class MigrationTableReader {
     }
     List<Path> sqlFiles = new ArrayList<>();
     for (Path entry : entries) {
-      String relative = Span.normalizeRelative(root, entry);
+      String relative = Span.normalizeRelative(snapshotRoot, entry);
       if (Files.isSymbolicLink(entry)) {
         collector.addDiagnostic(
             new DiagnosticFact(
@@ -93,7 +102,7 @@ public final class MigrationTableReader {
     }
     List<TableRef> refs = new ArrayList<>();
     for (Path file : sqlFiles) {
-      String relative = Span.normalizeRelative(root, file);
+      String relative = Span.normalizeRelative(snapshotRoot, file);
       String sql;
       try {
         long size = Files.size(file);
