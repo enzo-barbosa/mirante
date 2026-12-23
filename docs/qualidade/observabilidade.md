@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: observabilidade
-atualizado: 2026-12-22
+atualizado: 2026-12-23
 revisar_quando: uma fase mudar o formato de log, o mecanismo de correlação ou o health check; operação de produção entrar em F8
 ---
 
@@ -22,7 +22,7 @@ Dono da **linha de base de operação**: log estruturado, correlação por reque
 - **Requisições HTTP:** request id, método, caminho **sem query string sensível**, status, duração em ms; nunca corpo, header `Authorization`, cookie ou token.
 - **Análise:** eventos de ciclo de vida em `INFO` com `runId`, status, estágio, código de erro estável e `durationMs` (`runStarted`/`runFinished` em `RunExecutionService`), cancelamento solicitado (`RunCancellationService`), `failed`/`cancelled`/`succeeded` agregados; recuperação de startup loga apenas contagens de failed/cancelled/snapshots pendentes; limpeza periódica loga contagens de runs/snapshots/órfãos; kill switch de ingestão loga `WARN` sem usuário/payload. Nunca o conteúdo do código.
 - **Ingestão:** origem (`zip`/`github`), tamanho, contagem de arquivos, decisão de limite/erro; URL de repositório público pode ser logada, credenciais/tokens não.
-- **IA (F7):** eventos `aiExplanation` (`INFO` com `runId`, `kind`, provedor, modelo, status, tokens, `costMicros`, duração) e `aiProviderFailed` (`WARN` sem payload/chave) ou `aiExplanationPersistFailed`/`aiUsageRecordFailed` (`ERROR` com classe), sem prompt, pergunta, resposta ou trecho de código; decisão de cota/bloqueio retorna erro de API sem logar conteúdo.
+- **IA (F7):** eventos `aiExplanation`/`aiQuestion` (`INFO` com `runId`, `kind`, provedor, modelo, status, tokens, `costMicros`, duração e, em pergunta, `toolSteps`), `aiProviderFailed` (`WARN` sem payload/chave) ou `aiExplanationPersistFailed`/`aiUsageRecordFailed`/`aiQuestionFinalizeFailed` (`ERROR` com classe), sem prompt, pergunta, resposta, argumentos/saída de ferramenta ou trecho de código; decisão de cota/bloqueio retorna erro de API sem logar conteúdo.
 - **Segurança:** login aceito/negado (sem token/cookie), rate limit, kill switch acionado; nunca segredo nem payload.
 
 Use `INFO` para ciclo de vida e resultado, `WARN` para degradação recuperável (fallback, limite, regra falhou), `ERROR` para falha que exige atenção. Mensagens são eventos factuais, não prosa livre; não logar em loop por item de arquivo.

@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: arquitetura
-atualizado: 2026-12-22
+atualizado: 2026-12-23
 revisar_quando: mudar autenticação, sessão, CSRF, perfis de login, ownership, API de projetos, fila/worker/estágios/progresso, cancelamento/heartbeat/recuperação, limites/quotas/kill switch/retenção, API de status ou catálogo de erros de plataforma
 ---
 
@@ -158,7 +158,7 @@ Aplicadas nas submissões ZIP e GitHub (após ownership e kill switch) dentro da
 | `app.ingestion.enabled` | `true` | `503 INGESTION_DISABLED` (kill switch; ownership antes; runs já aceitos drenam) |
 
 - **Uso de armazenamento:** soma dos bytes regulares (sem seguir symlinks) em `snapshots/<id>/`, `tmp/ingest` dos snapshots do dono e artefatos de `runs/` referenciados por `analysis_artifact`; ZIP exige `uso + tamanho do upload ≤ limite`, GitHub exige `uso < limite` (tarball só é conhecido após download). Rejeição de ZIP remove o staging já gravado.
-- **Kill switch:** `IngestionAvailability` centraliza a checagem da ingestão e registra `WARN` sem dados do usuário/payload. O kill switch de IA `app.ai.enabled` (F7b1; default `false`, checado após ownership/validação) responde `503 AI_DISABLED` em `POST /api/runs/{runId}/explanations`; `GET /api/runs/{runId}/ai/status` retorna 200 com `enabled=false` sem chamar provedor; erros/ordem completos em [ia.md §6](ia.md#6-consentimento-quotas-orçamento-e-kill-switch).
+- **Kill switch:** `IngestionAvailability` centraliza a checagem da ingestão e registra `WARN` sem dados do usuário/payload. O kill switch de IA `app.ai.enabled` (F7b1/F7b2; default `false`, checado após ownership/validação) responde `503 AI_DISABLED` em `POST /api/runs/{runId}/explanations` e `POST /api/runs/{runId}/questions`; `GET /api/runs/{runId}/ai/status` retorna 200 com `enabled=false` sem chamar provedor; erros/ordem completos em [ia.md §6](ia.md#6-consentimento-quotas-orçamento-e-kill-switch).
 
 ### 6.8 Retenção, limpeza e órfãos (F3e-2)
 
