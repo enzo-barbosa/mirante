@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: glossario
-atualizado: 2026-12-23
+atualizado: 2026-12-25
 revisar_quando: um termo canônico novo nascer ou um termo mudar de nome/definição
 ---
 
@@ -30,6 +30,8 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Workspace frontend | workspace frontend (`module:frontend:...`) | Diretório com `tsconfig.json` analisado como projeto TypeScript/React próprio dentro do snapshot; workspaces-folha são analisados isoladamente | "frontend" para qualquer subdiretório sem tsconfig |
 | Design system | design tokens (`src/styles/tokens.css`) | Conjunto de tokens semânticos de cor/tipografia/espaçamento/raio/sombra que alimenta os componentes da SPA nos temas claro e escuro (ADR-0018) | "tema" como sinônimo de tokens |
 | Tema | theme (`data-theme`, `localStorage['mirante.theme']`) | Aparência visual da SPA: `system` (segue `prefers-color-scheme`), `light` ou `dark`; único dado persistido localmente e não sensível | "modo escuro" como único tema suportado |
+| Legenda do grafo | graph legend (`GraphLegend`, “Legenda do grafo”) | Painel textual da toolbar que explica nós (`kind`), tons de aresta, inferida tracejada, `async`, achado e `unresolved`, sem depender só de cor | usar só cor como explicação |
+| Modo compacto | compact mode (densidade do grafo) | Estado padrão do grafo com mais de 40 relações em que os rótulos visuais das arestas ficam ocultos, mantendo `aria-label`, toolbar e listas textuais; pode ser alternado pelo usuário | “modo denso” como sinônimo de modo compacto |
 | Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |
 | Função | `Function` (`node.kind`) | Método Java ou função TypeScript | "método" para o kind genérico |
 | Componente de UI | `ui_component` (`node.kind`) | Componente React (função que retorna JSX) | "componente" isolado (ambíguo) |
