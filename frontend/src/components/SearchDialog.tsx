@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api, ApiError } from '../api/client'
 import type { NodeSummary, SearchResult } from '../api/client'
@@ -22,7 +22,7 @@ export function SearchDialog({ runId, onSelect }: SearchDialogProps) {
   const wasOpenRef = useRef(false)
   const controllerRef = useRef<AbortController | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()

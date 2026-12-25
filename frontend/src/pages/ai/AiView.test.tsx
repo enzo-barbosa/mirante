@@ -173,6 +173,20 @@ describe('AiView', () => {
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
 
+  it('mostra uso diário em barras acessíveis sem disparar POST', async () => {
+    const calls = installFetch({})
+    renderAi(`/runs/${RUN_ID}/ai`)
+
+    const requests = await screen.findByRole('progressbar', {
+      name: 'Uso diário de requisições de IA',
+    })
+    expect(requests).toHaveAttribute('aria-valuenow', '10')
+    expect(
+      screen.getByRole('progressbar', { name: 'Uso diário de tokens de IA' }),
+    ).toHaveAttribute('aria-valuenow', '0')
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+
   it('mostra erro ao consultar status e recupera com retry manual', async () => {
     let statusCalls = 0
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

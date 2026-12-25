@@ -55,17 +55,24 @@ export function EvidenceDrawer({ runId, evidenceId, onClose }: EvidenceDrawerPro
 
       {snippet ? (
         <>
-          <p className="evidence-item__path">{snippet.path}</p>
-          <p className="muted">
-            Span {snippet.startLine}:{snippet.startCol}–{snippet.endLine}:{snippet.endCol} · linhas{' '}
-            {snippet.fromLine}–{snippet.toLine}
-          </p>
+          <div className="evidence-drawer__meta">
+            <p className="eyebrow">Arquivo do snapshot</p>
+            <p className="evidence-item__path evidence-drawer__path">{snippet.path}</p>
+            <p className="muted evidence-drawer__range">
+              Span {snippet.startLine}:{snippet.startCol}–{snippet.endLine}:{snippet.endCol} ·
+              linhas {snippet.fromLine}–{snippet.toLine}
+            </p>
+          </div>
           {snippet.truncated ? (
             <p className="notice" role="status">
               Trecho truncado no limite de linhas/texto; o arquivo completo permanece no snapshot.
             </p>
           ) : null}
-          <pre className="snippet" aria-label={`Trecho de ${snippet.path}`}>
+          <pre
+            className="snippet"
+            aria-label={`Trecho de ${snippet.path}`}
+            tabIndex={0}
+          >
             {snippet.lines.map((line) => {
               const highlighted = line.line >= snippet.startLine && line.line <= snippet.endLine
               return (
