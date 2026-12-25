@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext'
 import { AppShell } from './components/AppShell'
 import { ErrorBanner, LoadingState } from './components/Feedback'
 import { RouterProvider, useRouter } from './lib/router'
+import { ThemeProvider } from './lib/ThemeProvider'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProjectPage } from './pages/ProjectPage'
@@ -99,10 +100,12 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <RouterProvider>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </RouterProvider>
+    <ThemeProvider>
+      <RouterProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </RouterProvider>
+    </ThemeProvider>
   )
 }

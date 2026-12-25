@@ -28,6 +28,8 @@ Dono único do vocabulário. **Documentos e UI usam o termo em pt-BR; schema/API
 | Módulo | `Module` (`node.kind`) | Agrupamento estrutural de nível superior derivado da estrutura do projeto (projeto Maven ou workspace frontend) | "pacote" como sinônimo de módulo |
 | Monorepo | monorepo | Snapshot com múltiplos projetos Maven e/ou múltiplos workspaces frontend analisados no mesmo run (ADR-0017) | "multi-repo", "workspace" como sinônimo de snapshot |
 | Workspace frontend | workspace frontend (`module:frontend:...`) | Diretório com `tsconfig.json` analisado como projeto TypeScript/React próprio dentro do snapshot; workspaces-folha são analisados isoladamente | "frontend" para qualquer subdiretório sem tsconfig |
+| Design system | design tokens (`src/styles/tokens.css`) | Conjunto de tokens semânticos de cor/tipografia/espaçamento/raio/sombra que alimenta os componentes da SPA nos temas claro e escuro (ADR-0018) | "tema" como sinônimo de tokens |
+| Tema | theme (`data-theme`, `localStorage['mirante.theme']`) | Aparência visual da SPA: `system` (segue `prefers-color-scheme`), `light` ou `dark`; único dado persistido localmente e não sensível | "modo escuro" como único tema suportado |
 | Tipo | `Type` (`node.kind`) | Classe, interface, record, enum ou anotação | "classe" para o kind genérico |
 | Função | `Function` (`node.kind`) | Método Java ou função TypeScript | "método" para o kind genérico |
 | Componente de UI | `ui_component` (`node.kind`) | Componente React (função que retorna JSX) | "componente" isolado (ambíguo) |

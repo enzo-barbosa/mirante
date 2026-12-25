@@ -1,0 +1,140 @@
+/* Design tokens — F8b (ADR-0018).
+   Cores semânticas, tipografia, espaçamento, raios e sombras para os temas claro e escuro.
+   O tema resolvido é aplicado em <html data-theme="light|dark"> antes do primeiro render. */
+
+:root {
+  color-scheme: light;
+
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-bg: #f4f1ea;
+  --color-surface: #fffdf8;
+  --color-surface-raised: #ece7dc;
+  --color-surface-sunken: #e9e3d7;
+  --color-border: #d7cfc1;
+  --color-border-strong: #756d60;
+  --color-text: #1d1a16;
+  --color-text-muted: #575147;
+  --color-accent: #0b5c8f;
+  --color-accent-strong: #08466e;
+  --color-accent-soft: #e2eef5;
+  --color-on-accent: #ffffff;
+  --color-danger: #a3261f;
+  --color-danger-bg: #fbe9e7;
+  --color-danger-border: #d89b95;
+  --color-success: #146c43;
+  --color-success-bg: #e5f4ec;
+  --color-success-border: #86c5a5;
+  --color-warning: #7d4e00;
+  --color-warning-bg: #f8edd7;
+  --color-warning-border: #d2ad63;
+  --color-info: #0b5c8f;
+  --color-info-bg: #e2eef5;
+  --color-info-border: #9cc2d8;
+  --color-focus: #0b5c8f;
+  --color-overlay: rgba(20, 17, 12, 0.55);
+  --color-code-bg: #f0ebe2;
+  --color-canvas-bg: #f7f4ee;
+  --color-glow: rgba(11, 92, 143, 0.1);
+  --color-highlight: rgba(11, 92, 143, 0.1);
+  --color-focus-ring: rgba(11, 92, 143, 0.28);
+  --color-danger-stripe: rgba(163, 38, 31, 0.1);
+
+  --kind-module: #0b5c8f;
+  --kind-type: #0f766e;
+  --kind-function: #4d7c0f;
+  --kind-ui-component: #7e22ce;
+  --kind-endpoint: #4338ca;
+  --kind-table: #a16207;
+  --kind-external-service: #be185d;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(38, 31, 20, 0.08);
+  --shadow-md: 0 10px 30px rgba(38, 31, 20, 0.1);
+  --shadow-lg: 0 22px 60px rgba(38, 31, 20, 0.18);
+
+  --transition-fast: 140ms ease;
+  --transition-base: 220ms ease;
+
+  /* Aliases legados usados pelos componentes existentes (F4–F8a). */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-raised);
+  --border: var(--color-border);
+  --border-strong: var(--color-border-strong);
+  --text: var(--color-text);
+  --muted: var(--color-text-muted);
+  --accent: var(--color-accent);
+  --accent-strong: var(--color-accent-strong);
+  --danger: var(--color-danger);
+  --danger-bg: var(--color-danger-bg);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0b1218;
+  --color-surface: #111a22;
+  --color-surface-raised: #18242f;
+  --color-surface-sunken: #0d151c;
+  --color-border: #2a3a48;
+  --color-border-strong: #6c8497;
+  --color-text: #e9f0f5;
+  --color-text-muted: #a7b7c5;
+  --color-accent: #6bc9f2;
+  --color-accent-strong: #3bb6e8;
+  --color-accent-soft: #102a38;
+  --color-on-accent: #05141d;
+  --color-danger: #ff9b95;
+  --color-danger-bg: #331518;
+  --color-danger-border: #7f3d3a;
+  --color-success: #6ee7b7;
+  --color-success-bg: #0e2c22;
+  --color-success-border: #1f6f56;
+  --color-warning: #f7c96b;
+  --color-warning-bg: #2d2411;
+  --color-warning-border: #7a6024;
+  --color-info: #7dd3fc;
+  --color-info-bg: #0e2b3b;
+  --color-info-border: #1d6484;
+  --color-focus: #6bc9f2;
+  --color-overlay: rgba(2, 6, 10, 0.72);
+  --color-code-bg: #070d12;
+  --color-canvas-bg: #0a1017;
+  --color-glow: rgba(107, 201, 242, 0.12);
+  --color-highlight: rgba(107, 201, 242, 0.14);
+  --color-focus-ring: rgba(107, 201, 242, 0.4);
+  --color-danger-stripe: rgba(255, 155, 149, 0.14);
+
+  --kind-module: #7dd3fc;
+  --kind-type: #5eead4;
+  --kind-function: #bef264;
+  --kind-ui-component: #d8b4fe;
+  --kind-endpoint: #a5b4fc;
+  --kind-table: #fcd34d;
+  --kind-external-service: #f9a8d4;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+}

@@ -9,6 +9,22 @@
       content="Mirante — inteligência arquitetural e análise estática de sistemas: mapa navegável, fluxos de operação e achados com evidência."
     />
     <title>Mirante</title>
+    <script>
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('mirante.theme')
+          var theme =
+            stored === 'light' || stored === 'dark'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          document.documentElement.dataset.theme = theme
+        } catch (_) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
