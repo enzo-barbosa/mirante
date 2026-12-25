@@ -234,17 +234,18 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
   const showInitialLoading = loading && !selectedNode && !error
 
   return (
-    <section aria-labelledby="explore-view-title">
-      <div className="section-heading">
+    <section className="analysis-view explore-view" aria-labelledby="explore-view-title">
+      <div className="page-heading page-heading--hero">
         <div>
+          <p className="eyebrow">Arquitetura</p>
           <h2 id="explore-view-title">Exploração progressiva</h2>
-          <p className="muted">
+          <p className="page-heading__lead">
             Expanda a vizinhança de um nó sob demanda, respeitando limites explícitos.
           </p>
         </div>
       </div>
 
-      <div className="explore-controls panel">
+      <div className="explore-controls panel panel--flush">
         <div className="field field--inline">
           <label htmlFor="explore-direction">Direção</label>
           <select
@@ -310,8 +311,16 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
 
       {nodeKey && (selectedNode || (!loading && !error && nodes.length > 0)) ? (
         <>
-          <div className="panel">
-            <h3>Explorando: {selectedNode?.name ?? nodeKey}</h3>
+          <div className="panel graph-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Vizinhança</p>
+                <h3>Explorando: {selectedNode?.name ?? nodeKey}</h3>
+                <p className="muted">
+                  {nodes.length} nós · {edges.length} relações · filtros aplicados na URL
+                </p>
+              </div>
+            </div>
             <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
             {limitNotice === 'soft' ? (
               <p className="notice" role="status">
@@ -379,11 +388,16 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
           </div>
 
           <div className="panel">
-            <h3>Nós no grafo ({nodes.length})</h3>
-            <ul className="entity-list">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Nós</p>
+                <h3>Nós no grafo ({nodes.length})</h3>
+              </div>
+            </div>
+            <ul className="entity-list entity-list--cards">
               {nodes.map((node) => (
                 <li key={node.key} className="entity-item">
-                  <div>
+                  <div className="entity-item__body">
                     <p className="entity-item__title">
                       {node.name}{' '}
                       {query.node === node.key ? <span className="badge">Selecionado</span> : null}{' '}
@@ -427,13 +441,18 @@ export function ExploreView({ runId, query, onNavigate }: ArchitectureViewProps)
           </div>
 
           <div className="panel">
-            <h3>Relações no grafo ({edges.length})</h3>
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Relações</p>
+                <h3>Relações no grafo ({edges.length})</h3>
+              </div>
+            </div>
             {edges.length === 0 ? (
               <p className="muted">Nenhuma relação retornada para este nó e filtros.</p>
             ) : (
-              <ul className="entity-list">
+              <ul className="entity-list entity-list--cards">
                 {edges.map((edge) => (
-                  <li key={edge.key} className="entity-item">
+                  <li key={edge.key} className="entity-item entity-item--edge">
                     <p>
                       <span className="code-inline">{names.get(edge.fromKey) ?? edge.fromKey}</span>{' '}
                       → <span className="code-inline">{names.get(edge.toKey) ?? edge.toKey}</span>{' '}

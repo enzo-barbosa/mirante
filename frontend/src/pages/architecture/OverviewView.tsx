@@ -49,11 +49,22 @@ function CoverageCard({ summary }: { summary: RunSummary }) {
     .filter(([key]) => !highlightedKeys.has(key))
     .sort(([left], [right]) => left.localeCompare(right))
   return (
-    <section className="panel" aria-labelledby="coverage-title">
-      <h3 id="coverage-title">Cobertura da análise</h3>
-      <dl className="coverage-grid">
+    <section className="coverage-section" aria-labelledby="coverage-title">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Cobertura</p>
+          <h3 id="coverage-title">Cobertura da análise</h3>
+          <p className="muted">
+            Métricas calculadas dos workers, correlação, fluxos e achados deste run.
+          </p>
+        </div>
+        <span className="count-pill" aria-label={`${highlighted.length + others.length} métricas`}>
+          {highlighted.length + others.length}
+        </span>
+      </div>
+      <dl className="coverage-grid coverage-grid--highlight">
         {highlighted.map(([key, label]) => (
-          <div key={key}>
+          <div key={key} className="coverage-card">
             <dt>{label}</dt>
             <dd>{metrics[key]}</dd>
           </div>
@@ -64,7 +75,7 @@ function CoverageCard({ summary }: { summary: RunSummary }) {
           <summary>Outras métricas de cobertura ({others.length})</summary>
           <dl className="coverage-grid">
             {others.map(([key, value]) => (
-              <div key={key}>
+              <div key={key} className="coverage-card coverage-card--other">
                 <dt className="code-inline">{key}</dt>
                 <dd>{value}</dd>
               </div>
@@ -179,11 +190,12 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
   }
 
   return (
-    <section aria-labelledby="overview-view-title">
-      <div className="section-heading">
+    <section className="analysis-view overview-view" aria-labelledby="overview-view-title">
+      <div className="page-heading page-heading--hero">
         <div>
+          <p className="eyebrow">Arquitetura</p>
           <h2 id="overview-view-title">Visão geral</h2>
-          <p className="muted">
+          <p className="page-heading__lead">
             Módulos, destinos agregados e relações entre componentes do modelo publicado.
           </p>
         </div>
@@ -200,15 +212,28 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
       {error ? (
         <ErrorBanner error={error} onRetry={() => setReloadToken((value) => value + 1)} />
       ) : null}
-      {summary ? <CoverageCard summary={summary} /> : null}
+      {summary ? (
+        <div className="panel panel--flush">
+          <CoverageCard summary={summary} />
+        </div>
+      ) : null}
 
       {overview ? (
         <>
           {graphNodes.length === 0 ? (
             <EmptyState>Nenhum módulo no modelo publicado.</EmptyState>
           ) : (
-            <div className="panel">
-              <h3>Mapa agregado</h3>
+            <div className="panel graph-panel">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Mapa</p>
+                  <h3>Mapa agregado</h3>
+                  <p className="muted">
+                    {overview.modules.length} módulos · {overview.destinations.length} destinos ·{' '}
+                    {overview.aggregatedEdges.length} relações agregadas
+                  </p>
+                </div>
+              </div>
               <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
               <GraphCanvas
                 nodes={graphNodes}
@@ -235,15 +260,20 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
             </div>
           )}
 
-          <div className="panel">
-            <h3>Módulos ({overview.modules.length})</h3>
+          <div className="panel overview-list-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Estrutura</p>
+                <h3>Módulos ({overview.modules.length})</h3>
+              </div>
+            </div>
             {overview.modules.length === 0 ? (
               <p className="muted">Nenhum módulo encontrado.</p>
             ) : (
-              <ul className="entity-list">
+              <ul className="entity-list entity-list--cards">
                 {overview.modules.map((module) => (
-                  <li key={module.key} className="entity-item">
-                    <div>
+                  <li key={module.key} className="entity-item entity-item--module">
+                    <div className="entity-item__body">
                       <p className="entity-item__title">
                         {module.name}{' '}
                         {findingBadgeForNode(findingsIndex, module.key) ? (
@@ -277,8 +307,13 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
             )}
           </div>
 
-          <div className="panel">
-            <h3>Destinos ({overview.destinations.length})</h3>
+          <div className="panel overview-list-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Integrações</p>
+                <h3>Destinos ({overview.destinations.length})</h3>
+              </div>
+            </div>
             {overview.destinationsTruncated ? (
               <p className="notice" role="status">
                 Destinos truncados em 200 itens. Reduza o escopo ou use a busca global para localizar
@@ -288,10 +323,10 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
             {overview.destinations.length === 0 ? (
               <p className="muted">Nenhuma tabela ou serviço externo no modelo.</p>
             ) : (
-              <ul className="entity-list">
+              <ul className="entity-list entity-list--cards">
                 {overview.destinations.map((destination) => (
-                  <li key={destination.key} className="entity-item">
-                    <div>
+                  <li key={destination.key} className="entity-item entity-item--destination">
+                    <div className="entity-item__body">
                       <p className="entity-item__title">
                         {destination.name}{' '}
                         {findingBadgeForNode(findingsIndex, destination.key) ? (
@@ -318,8 +353,13 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
             )}
           </div>
 
-          <div className="panel">
-            <h3>Relações agregadas ({overview.aggregatedEdges.length})</h3>
+          <div className="panel overview-list-panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Relações</p>
+                <h3>Relações agregadas ({overview.aggregatedEdges.length})</h3>
+              </div>
+            </div>
             {overview.aggregatedEdgesTruncated ? (
               <p className="notice" role="status">
                 Relações agregadas truncadas em 500 itens; refine a análise ou consulte o mapa do
@@ -329,11 +369,11 @@ export function OverviewView({ runId, query, onNavigate }: ArchitectureViewProps
             {overview.aggregatedEdges.length === 0 ? (
               <p className="muted">Nenhuma relação agregada entre módulos e destinos.</p>
             ) : (
-              <ul className="entity-list">
+              <ul className="entity-list entity-list--cards">
                 {overview.aggregatedEdges.map((edge) => (
                   <li
                     key={`${edge.fromKey}|${edge.toKey}|${edge.kind}`}
-                    className="entity-item"
+                    className="entity-item entity-item--edge"
                   >
                     <p>
                       <strong>{names.get(edge.fromKey) ?? edge.fromKey}</strong> →{' '}

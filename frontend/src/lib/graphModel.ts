@@ -1,7 +1,7 @@
 import type { EdgeSummary, NodeSummary } from '../api/client'
 
-export const GRAPH_NODE_WIDTH = 216
-export const GRAPH_NODE_HEIGHT = 68
+export const GRAPH_NODE_WIDTH = 252
+export const GRAPH_NODE_HEIGHT = 72
 
 export interface GraphNodeData extends Record<string, unknown> {
   label: string
@@ -79,14 +79,42 @@ const EDGE_TONES: Record<string, EdgeTone> = {
   cycle: 'cycle',
 }
 
-const EDGE_COLORS: Record<EdgeTone, string> = {
-  data: '#f59e0b',
-  call: '#38bdf8',
-  external: '#f472b6',
-  structure: '#94a3b8',
-  cycle: '#f87171',
-  default: '#cbd5e1',
+export type GraphTheme = 'light' | 'dark'
+
+const GRAPH_EDGE_COLORS: Record<GraphTheme, Record<EdgeTone, string>> = {
+  light: {
+    data: '#a16207',
+    call: '#0b5c8f',
+    external: '#be185d',
+    structure: '#575147',
+    cycle: '#a3261f',
+    default: '#575147',
+  },
+  dark: {
+    data: '#fbbf24',
+    call: '#5cc8f5',
+    external: '#f9a8d4',
+    structure: '#a7b7c5',
+    cycle: '#ff9b95',
+    default: '#a7b7c5',
+  },
 }
+
+export const GRAPH_CANVAS_PALETTES: Record<
+  GraphTheme,
+  { label: string; labelBg: string; grid: string }
+> = {
+  light: { label: '#1d1a16', labelBg: '#fffdf8', grid: '#d7cfc1' },
+  dark: { label: '#e9f0f5', labelBg: '#111a22', grid: '#2a3a48' },
+}
+
+export const GRAPH_EDGE_TONES: Array<{ tone: EdgeTone; label: string }> = [
+  { tone: 'data', label: 'Dados (lê, escreve, mapeia)' },
+  { tone: 'call', label: 'Chamada (chama, HTTP, renderiza)' },
+  { tone: 'external', label: 'Serviço externo' },
+  { tone: 'structure', label: 'Estrutura (depende, estende, implementa)' },
+  { tone: 'cycle', label: 'Ciclo' },
+]
 
 export function nodeKindLabel(kind: string): string {
   return NODE_KIND_LABELS[kind] ?? kind
@@ -100,8 +128,12 @@ export function edgeTone(kind: string): EdgeTone {
   return EDGE_TONES[kind] ?? 'default'
 }
 
-export function edgeColor(kind: string): string {
-  return EDGE_COLORS[edgeTone(kind)]
+export function edgeColor(kind: string, theme: GraphTheme = 'light'): string {
+  return GRAPH_EDGE_COLORS[theme][edgeTone(kind)]
+}
+
+export function edgeToneColor(tone: EdgeTone, theme: GraphTheme = 'light'): string {
+  return GRAPH_EDGE_COLORS[theme][tone]
 }
 
 export function edgeLabel(kind: string, count?: number): string {

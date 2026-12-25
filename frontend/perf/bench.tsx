@@ -3,6 +3,7 @@ import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GraphCanvas } from '../src/components/GraphCanvas'
 import { RouterProvider } from '../src/lib/router'
+import { ThemeProvider } from '../src/lib/ThemeProvider'
 import type { GraphEdgeInput, GraphNodeInput } from '../src/lib/graphModel'
 import { FlowsView } from '../src/pages/flows/FlowsView'
 import '../src/index.css'
@@ -277,16 +278,20 @@ if (mode === 'flow') {
   installFlowFetch(stepTarget)
   createRoot(rootElement).render(
     <StrictMode>
-      <RouterProvider>
-        <FlowBench steps={stepTarget} />
-      </RouterProvider>
+      <ThemeProvider>
+        <RouterProvider>
+          <FlowBench steps={stepTarget} />
+        </RouterProvider>
+      </ThemeProvider>
     </StrictMode>,
   )
 } else {
   const { graphNodes, graphEdges } = makeGraph(nodeTarget, edgeTarget)
   createRoot(rootElement).render(
     <StrictMode>
-      <GraphBench nodes={graphNodes} edges={graphEdges} />
+      <ThemeProvider>
+        <GraphBench nodes={graphNodes} edges={graphEdges} />
+      </ThemeProvider>
     </StrictMode>,
   )
 }

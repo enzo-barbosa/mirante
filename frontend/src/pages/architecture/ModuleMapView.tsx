@@ -159,9 +159,16 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
 
   if (!query.module) {
     return (
-      <section aria-labelledby="module-picker-title">
-        <h2 id="module-picker-title">Mapa do módulo</h2>
-        <p className="muted">Selecione um módulo para abrir seu mapa de tipos, camadas e entorno.</p>
+      <section className="analysis-view module-view" aria-labelledby="module-picker-title">
+        <div className="page-heading page-heading--hero">
+          <div>
+            <p className="eyebrow">Arquitetura</p>
+            <h2 id="module-picker-title">Mapa do módulo</h2>
+            <p className="page-heading__lead">
+              Selecione um módulo para abrir seu mapa de tipos, camadas e entorno.
+            </p>
+          </div>
+        </div>
         {listLoading && !modules ? <LoadingState label="Carregando módulos…" /> : null}
         {listError ? (
           <ErrorBanner
@@ -173,13 +180,14 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
           modules.length === 0 ? (
             <EmptyState>Nenhum módulo no modelo publicado.</EmptyState>
           ) : (
-            <ul className="entity-list">
+            <ul className="entity-list entity-list--cards module-picker">
               {modules.map((module) => (
-                <li key={module.key} className="entity-item">
-                  <div>
+                <li key={module.key} className="entity-item entity-item--module">
+                  <div className="entity-item__body">
                     <p className="entity-item__title">{module.name}</p>
                     <p className="muted">
-                      {module.qualifiedName ?? module.key} · {module.totals.nodes} nós
+                      {module.qualifiedName ?? module.key} · {module.totals.nodes} nós ·{' '}
+                      {module.totals.types} tipos · {module.totals.functions} funções
                     </p>
                   </div>
                   <button
@@ -213,16 +221,16 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
 
   const expanded = map.expandedFunctions
   return (
-    <section aria-labelledby="module-map-title">
-      <div className="section-heading">
+    <section className="analysis-view module-view" aria-labelledby="module-map-title">
+      <div className="page-heading page-heading--hero">
         <div>
           <p className="eyebrow">Módulo</p>
           <h2 id="module-map-title">{map.module.name}</h2>
-          <p className="muted">
+          <p className="page-heading__lead">
             {map.module.qualifiedName ?? map.module.key} · {map.module.layer ?? 'sem camada'}
           </p>
         </div>
-        <div className="card__actions">
+        <div className="card__actions module-view__actions">
           <div className="field field--inline">
             <label htmlFor="module-map-limit">Limite da projeção</label>
             <select
@@ -258,10 +266,17 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
         <ErrorBanner error={error} onRetry={() => setReloadToken((value) => value + 1)} />
       ) : null}
 
-      <div className="panel">
+      <div className="panel graph-panel">
         <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
         <div className="section-heading">
-          <h3>Mapa de tipos e entorno</h3>
+          <div>
+            <p className="eyebrow">Mapa</p>
+            <h3>Mapa de tipos e entorno</h3>
+            <p className="muted">
+              {map.groups.length} grupos · {map.surrounding.length} itens no entorno ·{' '}
+              {map.edges.length} relações visíveis
+            </p>
+          </div>
           <button
             type="button"
             className="button button--secondary"
@@ -302,7 +317,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
       </div>
 
       <div className="panel">
-        <h3>Grupos por camada e estereótipo</h3>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Camadas</p>
+            <h3>Grupos por camada e estereótipo</h3>
+          </div>
+        </div>
         {map.groups.length === 0 ? (
           <p className="muted">Nenhum tipo ou componente UI neste módulo.</p>
         ) : (
@@ -325,10 +345,10 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
                   )}
                 </p>
               ) : null}
-              <ul className="entity-list">
+              <ul className="entity-list entity-list--cards">
                 {group.nodes.map((node) => (
                   <li key={node.key} className="entity-item">
-                    <div>
+                    <div className="entity-item__body">
                       <p className="entity-item__title">
                         {node.name}{' '}
                         {findingBadgeForNode(findingsIndex, node.key) ? (
@@ -378,7 +398,11 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
       {expanded ? (
         <div className="panel">
           <div className="section-heading">
-            <h3>Funções expandidas ({expanded.total})</h3>
+            <div>
+              <p className="eyebrow">Detalhe</p>
+              <h3>Funções expandidas ({expanded.total})</h3>
+              <p className="muted code-inline">{expanded.typeKey}</p>
+            </div>
             <button
               type="button"
               className="button button--secondary"
@@ -387,7 +411,6 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
               Recolher funções
             </button>
           </div>
-          <p className="muted code-inline">{expanded.typeKey}</p>
           {expanded.truncated ? (
             <p className="notice" role="status">
               Funções truncadas em {currentLimit} itens.{' '}
@@ -403,16 +426,16 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
           {expanded.items.length === 0 ? (
             <p className="muted">Nenhuma função registrada para este tipo.</p>
           ) : (
-            <ul className="entity-list">
+            <ul className="entity-list entity-list--cards">
               {expanded.items.map((node) => (
                 <li key={node.key} className="entity-item">
-                  <div>
+                  <div className="entity-item__body">
                     <p className="entity-item__title">
-                    {node.name}{' '}
-                    {findingBadgeForNode(findingsIndex, node.key) ? (
-                      <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
-                    ) : null}
-                  </p>
+                      {node.name}{' '}
+                      {findingBadgeForNode(findingsIndex, node.key) ? (
+                        <span className="badge">{findingBadgeForNode(findingsIndex, node.key)}</span>
+                      ) : null}
+                    </p>
                     <p className="muted">
                       {nodeKindLabel(node.kind)} · {node.qualifiedName ?? node.key} ·{' '}
                       {node.layer ?? 'sem camada'}
@@ -434,7 +457,12 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
       ) : null}
 
       <div className="panel">
-        <h3>Ao redor do módulo ({map.surrounding.length})</h3>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Entorno</p>
+            <h3>Ao redor do módulo ({map.surrounding.length})</h3>
+          </div>
+        </div>
         {map.surroundingTruncated ? (
           <p className="notice" role="status">
             Entorno truncado em {currentLimit} itens.{' '}
@@ -450,10 +478,10 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
         {map.surrounding.length === 0 ? (
           <p className="muted">Nenhum endpoint, tabela ou serviço externo neste módulo.</p>
         ) : (
-          <ul className="entity-list">
+          <ul className="entity-list entity-list--cards">
             {map.surrounding.map((node) => (
               <li key={node.key} className="entity-item">
-                <div>
+                <div className="entity-item__body">
                   <p className="entity-item__title">
                     {node.name}{' '}
                     {findingBadgeForNode(findingsIndex, node.key) ? (
@@ -480,13 +508,18 @@ export function ModuleMapView({ runId, query, onNavigate }: ArchitectureViewProp
       </div>
 
       <div className="panel">
-        <h3>Relações de maior sinal ({map.edges.length})</h3>
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">Relações</p>
+            <h3>Relações de maior sinal ({map.edges.length})</h3>
+          </div>
+        </div>
         {map.edges.length === 0 ? (
           <p className="muted">Nenhuma relação entre os nós visíveis neste recorte.</p>
         ) : (
-          <ul className="entity-list">
+          <ul className="entity-list entity-list--cards">
             {map.edges.map((edge) => (
-              <li key={edge.key} className="entity-item">
+              <li key={edge.key} className="entity-item entity-item--edge">
                 <p>
                   <span className="code-inline">{shortNodeKey(edge.fromKey)}</span> →{' '}
                   <span className="code-inline">{shortNodeKey(edge.toKey)}</span> ·{' '}

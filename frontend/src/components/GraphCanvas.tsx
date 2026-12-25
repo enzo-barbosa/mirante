@@ -1,16 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow } from '@xyflow/react'
 import type { Edge, Node, NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { fallbackLayout, normalizeLayoutRequest } from '../lib/layout'
 import type { LayoutPosition, LayoutRequest, LayoutResult } from '../lib/layout'
-import { edgeColor, nodeIcon, nodeKindLabel } from '../lib/graphModel'
+import {
+  GRAPH_CANVAS_PALETTES,
+  edgeColor,
+  nodeIcon,
+  nodeKindLabel,
+} from '../lib/graphModel'
 import type {
   GraphEdgeData,
   GraphEdgeInput,
   GraphNodeData,
   GraphNodeInput,
+  GraphTheme,
 } from '../lib/graphModel'
+import { useTheme } from '../lib/theme'
+import { GraphLegend } from './GraphLegend'
+
+export const DENSE_EDGE_THRESHOLD = 40
 
 type ModelNode = Node<GraphNodeData, 'model'>
 type ModelEdge = Edge<GraphEdgeData>
@@ -61,6 +71,13 @@ interface GraphCanvasProps {
 }
 
 export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanvasProps) {
+  const { resolvedTheme } = useTheme()
+  const theme: GraphTheme = resolvedTheme === 'dark' ? 'dark' : 'light'
+  const palette = GRAPH_CANVAS_PALETTES[theme]
+  const legendId = useId()
+  const [legendOpen, setLegendOpen] = useState(true)
+  const [labelsOverride, setLabelsOverride] = useState<boolean | null>(null)
+
   const layoutEdges = edges.filter((edge) => edge.source !== edge.target)
   const layoutRequest: LayoutRequest = normalizeLayoutRequest({
     nodes: nodes.map((node) => ({ id: node.id, width: node.width, height: node.height })),
@@ -74,6 +91,12 @@ export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanva
   const requestRef = useRef(layoutRequest)
   requestRef.current = layoutRequest
   const [layout, setLayout] = useState<LayoutState | null>(null)
+  const dense = edges.length > DENSE_EDGE_THRESHOLD
+  const showEdgeLabels = labelsOverride ?? !dense
+
+  useEffect(() => {
+    setLabelsOverride(null)
+  }, [layoutSignature])
 
   useEffect(() => {
     let cancelled = false
@@ -141,7 +164,7 @@ export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanva
   const flowEdges: ModelEdge[] = layoutEdges
     .filter((edge) => positions[edge.source] && positions[edge.target])
     .map((edge) => {
-      const color = edgeColor(edge.data.kind)
+      const color = edgeColor(edge.data.kind, theme)
       const label = edge.data.findingBadge
         ? `${edge.data.label} · ${edge.data.findingBadge}`
         : edge.data.label
@@ -149,15 +172,15 @@ export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanva
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        label,
+        label: showEdgeLabels ? label : undefined,
         ariaLabel: label,
         style: {
           stroke: color,
           strokeWidth: 1.8,
           strokeDasharray: edge.data.inferred ? '6 4' : undefined,
         },
-        labelStyle: { fill: '#e6edf7', fontSize: 11, fontWeight: 600 },
-        labelBgStyle: { fill: '#0b1220', fillOpacity: 0.92 },
+        labelStyle: { fill: palette.label, fontSize: 11, fontWeight: 600 },
+        labelBgStyle: { fill: palette.labelBg, fillOpacity: 0.95 },
         labelBgPadding: [4, 2] as [number, number],
         labelBgBorderRadius: 4,
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
@@ -165,25 +188,56 @@ export function GraphCanvas({ nodes, edges, onNodeClick, ariaLabel }: GraphCanva
     })
 
   return (
-    <div className="graph-canvas" role="region" aria-label={ariaLabel ?? 'Mapa do modelo'}>
-      <ReactFlow
-        nodes={flowNodes}
-        edges={flowEdges}
-        nodeTypes={nodeTypes}
-        onNodeClick={(_event, node) => onNodeClick?.(node.id)}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.2}
-        maxZoom={1.8}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        elementsSelectable={false}
-        nodesFocusable
-        edgesFocusable={false}
-      >
-        <Background gap={24} color="#1e293b" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+    <div className="graph-surface" data-theme={theme}>
+      <div className="graph-toolbar">
+        <p className="graph-toolbar__summary">
+          {nodes.length} {nodes.length === 1 ? 'nó' : 'nós'} · {edges.length}{' '}
+          {edges.length === 1 ? 'relação' : 'relações'}
+          {!showEdgeLabels && edges.length > 0 ? ' · modo compacto' : ''}
+        </p>
+        <div className="graph-toolbar__actions">
+          {edges.length > 0 ? (
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => setLabelsOverride(!showEdgeLabels)}
+              aria-pressed={showEdgeLabels}
+            >
+              {showEdgeLabels ? 'Ocultar rótulos das relações' : 'Mostrar rótulos das relações'}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => setLegendOpen((value) => !value)}
+            aria-expanded={legendOpen}
+            aria-controls={legendId}
+          >
+            {legendOpen ? 'Ocultar legenda' : 'Mostrar legenda'}
+          </button>
+        </div>
+      </div>
+      {legendOpen ? <GraphLegend id={legendId} theme={theme} /> : null}
+      <div className="graph-canvas" role="region" aria-label={ariaLabel ?? 'Mapa do modelo'}>
+        <ReactFlow
+          nodes={flowNodes}
+          edges={flowEdges}
+          nodeTypes={nodeTypes}
+          onNodeClick={(_event, node) => onNodeClick?.(node.id)}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
+          minZoom={0.2}
+          maxZoom={1.8}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          elementsSelectable={false}
+          nodesFocusable
+          edgesFocusable={false}
+        >
+          <Background gap={24} color={palette.grid} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
     </div>
   )
 }
