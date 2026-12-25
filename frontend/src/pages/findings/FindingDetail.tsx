@@ -67,7 +67,7 @@ export function FindingDetail({
         <p className="code-inline">{finding.key}</p>
       </div>
 
-      <p>{finding.summary}</p>
+      <p className="finding-detail__summary">{finding.summary}</p>
 
       <section className="finding-section" aria-labelledby="finding-anchors-title">
         <h4 id="finding-anchors-title">Âncoras</h4>
@@ -77,9 +77,9 @@ export function FindingDetail({
             <h5>Nós</h5>
             <ul className="anchor-list" aria-label="Âncoras de nó">
               {nodeKeys.map((key) => (
-                <li key={key}>
+                <li key={key} className="anchor-list__item">
                   <Link
-                    className="button button--secondary"
+                    className="button button--secondary button--small"
                     to={architecturePath(runId, {
                       ...defaultArchitectureQuery(),
                       view: 'explore',
@@ -88,8 +88,8 @@ export function FindingDetail({
                     aria-label={`Ver nó ${key}`}
                   >
                     Ver nó
-                  </Link>{' '}
-                  <span className="code-inline">{key}</span>
+                  </Link>
+                  <span className="code-inline anchor-list__key">{key}</span>
                 </li>
               ))}
             </ul>
@@ -100,15 +100,15 @@ export function FindingDetail({
             <h5>Fluxos</h5>
             <ul className="anchor-list" aria-label="Âncoras de fluxo">
               {flowKeys.map((key) => (
-                <li key={key}>
+                <li key={key} className="anchor-list__item">
                   <Link
-                    className="button button--secondary"
+                    className="button button--secondary button--small"
                     to={flowsPath(runId, { flow: key, step: null, evidence: null })}
                     aria-label={`Ver fluxo ${key}`}
                   >
                     Ver fluxo
-                  </Link>{' '}
-                  <span className="code-inline">{key}</span>
+                  </Link>
+                  <span className="code-inline anchor-list__key">{key}</span>
                 </li>
               ))}
             </ul>
@@ -119,8 +119,8 @@ export function FindingDetail({
             <h5>Relações</h5>
             <ul className="anchor-list" aria-label="Âncoras de relação">
               {edgeKeys.map((key) => (
-                <li key={key}>
-                  <span className="code-inline">{key}</span>
+                <li key={key} className="anchor-list__item">
+                  <span className="code-inline anchor-list__key">{key}</span>
                 </li>
               ))}
             </ul>
@@ -136,10 +136,10 @@ export function FindingDetail({
           <ul className="evidence-list">
             {finding.evidenceIds.map((evidenceId) => (
               <li key={evidenceId} className="evidence-item">
-                <span className="code-inline">{evidenceId}</span>
+                <span className="code-inline evidence-item__path">{evidenceId}</span>
                 <button
                   type="button"
-                  className="button button--secondary"
+                  className="button button--secondary button--small"
                   aria-label={`Ver trecho da evidência ${evidenceId}`}
                   onClick={() => onOpenEvidence(evidenceId)}
                 >

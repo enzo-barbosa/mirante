@@ -31,6 +31,11 @@ function explanationKindLabel(kind: Explanation['kind']): string {
   return kind === 'question' ? 'Pergunta' : KIND_LABELS[kind]
 }
 
+function usagePercent(used: number, limit: number): number {
+  if (limit <= 0) return 0
+  return Math.min(100, Math.max(0, (used / limit) * 100))
+}
+
 export function AiView({ runId }: { runId: string }) {
   const { search, navigate } = useRouter()
   const query = useMemo(() => parseAiQuery(search), [search])
@@ -141,6 +146,10 @@ export function AiView({ runId }: { runId: string }) {
 
   const sideVisible = Boolean(query.evidence)
   const enabled = Boolean(status?.enabled)
+  const requestsPercent = status
+    ? usagePercent(status.dailyRequestsUsed, status.dailyRequestsLimit)
+    : 0
+  const tokensPercent = status ? usagePercent(status.dailyTokensUsed, status.dailyTokensLimit) : 0
 
   return (
     <div
@@ -151,11 +160,12 @@ export function AiView({ runId }: { runId: string }) {
       }
     >
       <div className="architecture-main">
-        <section aria-labelledby="ai-view-title">
-          <div className="section-heading">
+        <section className="analysis-view ai-view" aria-labelledby="ai-view-title">
+          <div className="page-heading page-heading--hero">
             <div>
+              <p className="eyebrow">IA</p>
               <h2 id="ai-view-title">IA — explicações e perguntas</h2>
-              <p className="muted">
+              <p className="page-heading__lead">
                 Interpretações geradas por IA a partir da análise publicada, sempre ancoradas em
                 evidências validadas. A IA não altera o modelo, os fluxos nem os achados.
               </p>
@@ -176,9 +186,14 @@ export function AiView({ runId }: { runId: string }) {
           ) : null}
 
           {status ? (
-            <section className="panel" aria-labelledby="ai-status-title">
-              <h3 id="ai-status-title">Disponibilidade e uso</h3>
-              <p>
+            <section className="panel ai-status-panel" aria-labelledby="ai-status-title">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Configuração</p>
+                  <h3 id="ai-status-title">Disponibilidade e uso</h3>
+                </div>
+              </div>
+              <p className="ai-availability">
                 <strong>IA {status.enabled ? 'habilitada' : 'desligada'}</strong>
                 {status.enabled ? (
                   <>
@@ -193,7 +208,7 @@ export function AiView({ runId }: { runId: string }) {
                   funcionando normalmente sem ela.
                 </p>
               ) : null}
-              <dl className="ai-status-grid">
+              <dl className="ai-status-grid ai-status-grid--cards">
                 <div>
                   <dt>Provedor</dt>
                   <dd>{status.providerName}</dd>
@@ -201,13 +216,37 @@ export function AiView({ runId }: { runId: string }) {
                 <div>
                   <dt>Requisições hoje</dt>
                   <dd>
-                    {status.dailyRequestsUsed} / {status.dailyRequestsLimit}
+                    <span className="ai-metric">
+                      {status.dailyRequestsUsed} / {status.dailyRequestsLimit}
+                    </span>
+                    <span
+                      className="usage-meter"
+                      role="progressbar"
+                      aria-label="Uso diário de requisições de IA"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(requestsPercent)}
+                    >
+                      <span style={{ width: `${requestsPercent}%` }} />
+                    </span>
                   </dd>
                 </div>
                 <div>
                   <dt>Tokens hoje</dt>
                   <dd>
-                    {status.dailyTokensUsed} / {status.dailyTokensLimit}
+                    <span className="ai-metric">
+                      {status.dailyTokensUsed} / {status.dailyTokensLimit}
+                    </span>
+                    <span
+                      className="usage-meter"
+                      role="progressbar"
+                      aria-label="Uso diário de tokens de IA"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(tokensPercent)}
+                    >
+                      <span style={{ width: `${tokensPercent}%` }} />
+                    </span>
                   </dd>
                 </div>
                 <div>
@@ -241,13 +280,17 @@ export function AiView({ runId }: { runId: string }) {
                 </p>
               </fieldset>
 
-              <section className="panel" aria-labelledby="ai-target-title">
-                <h3 id="ai-target-title">Explicar um alvo da análise</h3>
+              <section className="panel ai-target-panel" aria-labelledby="ai-target-title">
+                <div className="section-heading">
+                  <div>
+                    <p className="eyebrow">Alvo</p>
+                    <h3 id="ai-target-title">Explicar um alvo da análise</h3>
+                  </div>
+                </div>
                 {query.targetKind && query.targetKey ? (
-                  <>
+                  <div className="ai-target-card">
                     <p>
-                      Alvo selecionado:{' '}
-                      <strong>{targetLabel(query.targetKind)}</strong>{' '}
+                      Alvo selecionado: <strong>{targetLabel(query.targetKind)}</strong>{' '}
                       <span className="code-inline">{query.targetKey}</span>
                     </p>
                     <button
@@ -258,7 +301,7 @@ export function AiView({ runId }: { runId: string }) {
                     >
                       {busy === 'explain' ? 'Gerando explicação…' : 'Gerar explicação'}
                     </button>
-                  </>
+                  </div>
                 ) : (
                   <>
                     <p className="muted">
@@ -283,8 +326,13 @@ export function AiView({ runId }: { runId: string }) {
                 )}
               </section>
 
-              <section className="panel" aria-labelledby="ai-question-title">
-                <h3 id="ai-question-title">Pergunta livre</h3>
+              <section className="panel ai-question-panel" aria-labelledby="ai-question-title">
+                <div className="section-heading">
+                  <div>
+                    <p className="eyebrow">Pergunta</p>
+                    <h3 id="ai-question-title">Pergunta livre</h3>
+                  </div>
+                </div>
                 <div className="field">
                   <label htmlFor="ai-question">Pergunta sobre a análise</label>
                   <textarea
@@ -297,7 +345,7 @@ export function AiView({ runId }: { runId: string }) {
                     aria-describedby="ai-question-help"
                   />
                 </div>
-                <p id="ai-question-help" className="muted">
+                <p id="ai-question-help" className="muted ai-question-help">
                   {question.trim().length}/2000 caracteres · a resposta usa o modelo, fluxos,
                   achados e evidências do run e ferramentas read-only limitadas.
                 </p>
@@ -405,22 +453,22 @@ function AiResult({
           <span className="code-inline">{explanation.targetKey}</span>
         </p>
       ) : null}
-      <p className="muted">
+      <p className="muted ai-result__meta">
         {explanation.model.provider} · modelo {explanation.model.modelId} · prompt{' '}
         {explanation.promptVersion}
       </p>
-      <p>
+      <p className="ai-result__status">
         <strong>Status:</strong> {STATUS_LABELS[explanation.status] ?? explanation.status}
       </p>
 
       {explanation.status === 'insufficient_evidence' || explanation.fallback ? (
-        <p className="notice" role="status">
+        <p className="notice ai-fallback" role="status">
           {explanation.fallback?.trim() ? explanation.fallback : 'não há evidência na análise'}
         </p>
       ) : null}
 
       {claims.length > 0 ? (
-        <section aria-labelledby="ai-claims-title">
+        <section className="ai-section" aria-labelledby="ai-claims-title">
           <h4 id="ai-claims-title">Afirmações e citações</h4>
           <ol className="ai-claims" aria-label="Afirmações da explicação">
             {claims.map((claim, claimIndex) => (
@@ -454,7 +502,7 @@ function AiResult({
       ) : null}
 
       {gaps.length > 0 ? (
-        <section aria-labelledby="ai-gaps-title">
+        <section className="ai-section" aria-labelledby="ai-gaps-title">
           <h4 id="ai-gaps-title">Lacunas</h4>
           <ul className="ai-gaps">
             {gaps.map((gap, index) => (

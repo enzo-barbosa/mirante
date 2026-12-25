@@ -1,7 +1,7 @@
 ---
 status: ativo
 dono: produto
-atualizado: 2026-12-19
+atualizado: 2026-12-25
 revisar_quando: mudar o público-alvo, o perímetro do MVP ou as métricas de sucesso
 ---
 
@@ -48,7 +48,7 @@ Uma plataforma web em que a pessoa:
 - Visualização em quatro visões (visão geral, mapa do módulo, exploração, fluxo da operação), busca, painel de detalhe, gaveta de código, lista/detalhe de achados e URL navegável.
 - Regras de desempenho `PERF-001` a `PERF-005` e seus achados.
 - Camada de IA (MVP-2, última fase do MVP): explicações e perguntas com citações validadas, quotas, orçamento, consentimento e kill switch.
-- Publicação na VPS compartilhada com a Editalux em projeto isolado (F8).
+- Publicação na VPS compartilhada com a Editalux em projeto isolado (F9).
 
 **Fora do MVP:** diff arquitetural entre versões; overlay de runtime/OpenTelemetry; categoria `hipotese`; busca vetorial/híbrida; regras de índice, cache, async, timeout, duplicidade e over-fetch; outras stacks/linguagens (Gradle, backend Node, Next.js etc.); GitHub privado/OAuth; e-mail/senha, verificação e reset por e-mail; times/papéis/admin/billing; compartilhamento público, exportação, relatórios e visões salvas; reanálise agendada; CLI/desktop; correção automática de código; agentes autônomos; filas/eventos além do atributo `async`.
 

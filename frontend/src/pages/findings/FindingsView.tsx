@@ -45,11 +45,12 @@ export function FindingsView({ runId }: { runId: string }) {
       }
     >
       <div className="architecture-main">
-        <section aria-labelledby="findings-view-title">
-          <div className="section-heading">
+        <section className="analysis-view findings-view" aria-labelledby="findings-view-title">
+          <div className="page-heading page-heading--hero">
             <div>
+              <p className="eyebrow">Análise</p>
               <h2 id="findings-view-title">Achados</h2>
-              <p className="muted">
+              <p className="page-heading__lead">
                 Achados determinísticos publicados pelo motor de regras, com premissas,
                 verificação, recomendação e evidências.
               </p>
@@ -88,11 +89,19 @@ export function FindingsView({ runId }: { runId: string }) {
           ) : null}
 
           {findings && findings.length > 0 ? (
-            <section className="panel" aria-labelledby="findings-list-title">
-              <h3 id="findings-list-title">
-                Achados publicados ({total > 0 ? total : findings.length})
-              </h3>
-              <ul className="finding-list" aria-label="Lista de achados">
+            <section className="panel findings-panel" aria-labelledby="findings-list-title">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">Regras determinísticas</p>
+                  <h3 id="findings-list-title">
+                    Achados publicados ({total > 0 ? total : findings.length})
+                  </h3>
+                  <p className="muted">
+                    Selecione um achado para revisar âncoras, evidências, premissas e recomendação.
+                  </p>
+                </div>
+              </div>
+              <ul className="finding-list finding-list--cards" aria-label="Lista de achados">
                 {findings.map((finding) => {
                   const active = selected?.key === finding.key
                   return (
@@ -114,8 +123,8 @@ export function FindingsView({ runId }: { runId: string }) {
                           <span className="code-inline">{finding.ruleId}</span> · v
                           {finding.ruleVersion}
                         </span>
-                        <span className="muted">{finding.summary}</span>
-                        <span className="muted">
+                        <span className="muted finding-item__summary">{finding.summary}</span>
+                        <span className="muted finding-item__anchors">
                           Âncoras: {anchorSummary(finding)} · Evidências:{' '}
                           {finding.evidenceIds.length}
                         </span>
