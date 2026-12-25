@@ -124,11 +124,12 @@ export function FlowsView({ runId }: { runId: string }) {
       }
     >
       <div className="architecture-main">
-        <section aria-labelledby="flows-view-title">
-          <div className="section-heading">
+        <section className="analysis-view flows-view" aria-labelledby="flows-view-title">
+          <div className="page-heading page-heading--hero">
             <div>
+              <p className="eyebrow">Análise</p>
               <h2 id="flows-view-title">Fluxos de operação</h2>
-              <p className="muted">
+              <p className="page-heading__lead">
                 Caminhos derivados do modelo, com caminho principal, ramificações, ciclos e
                 relações inferidas ou assíncronas em destaque.
               </p>
@@ -145,9 +146,17 @@ export function FlowsView({ runId }: { runId: string }) {
 
           <FindingsBadgeNotice error={findingsState.error} onRetry={findingsState.reload} />
           <section className="panel" aria-labelledby="flow-list-title">
-            <h3 id="flow-list-title">
-              Fluxos disponíveis{flows ? ` (${flows.total})` : ''}
-            </h3>
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Catálogo</p>
+                <h3 id="flow-list-title">
+                  Fluxos disponíveis{flows ? ` (${flows.total})` : ''}
+                </h3>
+                <p className="muted">
+                  Selecione um fluxo para abrir o DAG em camadas e a lista textual equivalente.
+                </p>
+              </div>
+            </div>
             {listLoading && !flows ? <LoadingState label="Carregando fluxos…" /> : null}
             {listError ? (
               <ErrorBanner
@@ -201,7 +210,7 @@ export function FlowsView({ runId }: { runId: string }) {
           ) : null}
 
           {detail ? (
-            <section className="panel" aria-labelledby="flow-detail-title">
+            <section className="panel flow-detail-panel" aria-labelledby="flow-detail-title">
               <div className="section-heading">
                 <div>
                   <p className="eyebrow">Fluxo {scopeLabel(detail.scope)}</p>
@@ -245,68 +254,80 @@ export function FlowsView({ runId }: { runId: string }) {
                 <EmptyState>Fluxo sem passos persistidos.</EmptyState>
               ) : (
                 <>
-                  <GraphCanvas
-                    nodes={flowGraph.nodes}
-                    edges={flowGraph.edges}
-                    ariaLabel={`DAG do fluxo ${detail.entryNode.name}`}
-                    onNodeClick={(stepKey) => onNavigate({ step: stepKey, evidence: null })}
-                  />
-                  <p className="muted graph-hint">
-                    Clique em um passo no grafo ou na lista para abrir o painel do nó. A lista
-                    textual ordenada abaixo é o caminho alternativo acessível.
-                  </p>
+                  <div className="flow-graph">
+                    <GraphCanvas
+                      nodes={flowGraph.nodes}
+                      edges={flowGraph.edges}
+                      ariaLabel={`DAG do fluxo ${detail.entryNode.name}`}
+                      onNodeClick={(stepKey) => onNavigate({ step: stepKey, evidence: null })}
+                    />
+                    <p className="muted graph-hint">
+                      Clique em um passo no grafo ou na lista para abrir o painel do nó. A lista
+                      textual ordenada abaixo é o caminho alternativo acessível.
+                    </p>
+                  </div>
 
-                  <h4>Lista textual ordenada</h4>
-                  <ol className="flow-step-list" aria-label="Lista textual ordenada do fluxo">
-                    {detail.steps.map((step) => {
-                      const selected = query.step === step.stepKey
-                      const via = step.viaEdge
-                      return (
-                        <li key={step.stepKey}>
-                          <button
-                            type="button"
-                            className={
-                              selected ? 'flow-step flow-step--selected' : 'flow-step'
-                            }
-                            aria-label={`Passo ${step.stepKey}: ${step.node.name} (${step.node.kind})`}
-                            aria-pressed={selected}
-                            onClick={() => onNavigate({ step: step.stepKey, evidence: null })}
-                          >
-                            <span className="flow-step__title">
-                              <strong>{step.stepKey}</strong> · {step.node.name} ·{' '}
-                              {flowStepBadge(step)}
-                            </span>
-                            <span className="muted">
-                              Profundidade {step.depth} · pai {step.parentStepKey ?? '—'} ·{' '}
-                              {step.isPrimary ? 'caminho principal' : `ramificação ${step.branchIndex}`}
-                              {step.cycleTargetStepKey
-                                ? ` · ciclo → ${step.cycleTargetStepKey}`
-                                : ''}
-                            </span>
-                            <span className="muted">
-                              {via
-                                ? `Via ${via.kind} · ${derivationLabel(via.derivation)}${
-                                    via.attributes.mode === 'async' ? ' · async' : ''
-                                  }`
-                                : 'Raiz do fluxo (sem relação de entrada)'}
-                            </span>
-                            <span className="code-inline">
-                              {step.node.qualifiedName ?? step.node.key}
-                            </span>
-                          </button>
-                          {findingBadgeLabel(
-                            stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
-                          ) ? (
-                            <span className="badge">
-                              {findingBadgeLabel(
-                                stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
-                              )}
-                            </span>
-                          ) : null}
-                        </li>
-                      )
-                    })}
-                  </ol>
+                  <div className="flow-steps">
+                    <div className="section-heading">
+                      <div>
+                        <p className="eyebrow">Sequência</p>
+                        <h4>Lista textual ordenada</h4>
+                      </div>
+                      <span className="count-pill">{detail.stepCount}</span>
+                    </div>
+                    <ol className="flow-step-list" aria-label="Lista textual ordenada do fluxo">
+                      {detail.steps.map((step) => {
+                        const selected = query.step === step.stepKey
+                        const via = step.viaEdge
+                        return (
+                          <li key={step.stepKey}>
+                            <button
+                              type="button"
+                              className={
+                                selected ? 'flow-step flow-step--selected' : 'flow-step'
+                              }
+                              aria-label={`Passo ${step.stepKey}: ${step.node.name} (${step.node.kind})`}
+                              aria-pressed={selected}
+                              onClick={() => onNavigate({ step: step.stepKey, evidence: null })}
+                            >
+                              <span className="flow-step__title">
+                                <strong>{step.stepKey}</strong> · {step.node.name} ·{' '}
+                                {flowStepBadge(step)}
+                              </span>
+                              <span className="muted">
+                                Profundidade {step.depth} · pai {step.parentStepKey ?? '—'} ·{' '}
+                                {step.isPrimary
+                                  ? 'caminho principal'
+                                  : `ramificação ${step.branchIndex}`}
+                                {step.cycleTargetStepKey
+                                  ? ` · ciclo → ${step.cycleTargetStepKey}`
+                                  : ''}
+                              </span>
+                              <span className="muted">
+                                {via
+                                  ? `Via ${via.kind} · ${derivationLabel(via.derivation)}${
+                                      via.attributes.mode === 'async' ? ' · async' : ''
+                                    }`
+                                  : 'Raiz do fluxo (sem relação de entrada)'}
+                              </span>
+                              <span className="code-inline">
+                                {step.node.qualifiedName ?? step.node.key}
+                              </span>
+                            </button>
+                            {findingBadgeLabel(
+                              stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
+                            ) ? (
+                              <span className="badge">
+                                {findingBadgeLabel(
+                                  stepFindingCount(findingsIndex, step.nodeKey, via?.key ?? null),
+                                )}
+                              </span>
+                            ) : null}
+                          </li>
+                        )
+                      })}
+                    </ol>
+                  </div>
                 </>
               )}
             </section>

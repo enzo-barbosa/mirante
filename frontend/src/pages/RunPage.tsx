@@ -125,11 +125,14 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
   }
 
   return (
-    <>
-      <div className="page-heading">
+    <div className="run-page">
+      <div className="page-heading page-heading--hero">
         <div>
           <p className="eyebrow">Análise</p>
           <h1>Análise {runId.slice(0, 8)}</h1>
+          <p className="page-heading__lead">
+            Acompanhe a extração, o modelo arquitetural e os fluxos derivados deste snapshot.
+          </p>
         </div>
         <div className="card__actions">
           {status?.status === 'succeeded' ? (
@@ -142,12 +145,12 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
       </div>
 
       {status ? (
-        <section className="panel" aria-labelledby="run-status-title">
+        <section className="panel run-status-panel" aria-labelledby="run-status-title">
+          <h2 id="run-status-title" className="visually-hidden">
+            Status da análise
+          </h2>
           <div className="run-summary">
-            <h2 id="run-status-title" className="visually-hidden">
-              Status da análise
-            </h2>
-            <div>
+            <div className="run-status-panel__state">
               <StatusBadge status={status.status} />
               <p className="run-stage">
                 Estágio: <strong>{STAGE_LABELS[status.stage ?? ''] ?? status.stage ?? '—'}</strong>
@@ -164,17 +167,19 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
               </button>
             ) : null}
           </div>
-          <div
-            className="progress"
-            role="progressbar"
-            aria-label="Progresso da análise"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={status.progress}
-          >
-            <div className="progress__bar" style={{ width: `${status.progress}%` }} />
+          <div className="progress-row">
+            <div
+              className="progress"
+              role="progressbar"
+              aria-label="Progresso da análise"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={status.progress}
+            >
+              <div className="progress__bar" style={{ width: `${status.progress}%` }} />
+            </div>
+            <span className="run-progress-value">{status.progress}%</span>
           </div>
-          <p className="muted">{status.progress}% concluído</p>
           {cancelRequested && status.status === 'running' ? (
             <p className="notice" role="status">
               Cancelamento solicitado; aguardando o worker encerrar.
@@ -185,10 +190,22 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
               <strong>{status.error.message}</strong> ({status.error.code})
             </p>
           ) : null}
-          <p className="muted">
-            Criada em {formatDateTime(status.createdAt)}
-            {status.finishedAt ? ` · finalizada em ${formatDateTime(status.finishedAt)}` : ''}
-          </p>
+          <dl className="run-meta">
+            <div>
+              <dt>Criada em</dt>
+              <dd>{formatDateTime(status.createdAt)}</dd>
+            </div>
+            {status.finishedAt ? (
+              <div>
+                <dt>Finalizada em</dt>
+                <dd>{formatDateTime(status.finishedAt)}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Execução</dt>
+              <dd className="code-inline">{runId}</dd>
+            </div>
+          </dl>
         </section>
       ) : null}
 
@@ -197,7 +214,7 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
         <ErrorBanner error={error} onRetry={() => setReloadToken((value) => value + 1)} />
       ) : null}
 
-      <nav className="tabs" aria-label="Seções da análise">
+      <nav className="tabs analysis-tabs" aria-label="Seções da análise">
         {(['architecture', 'flows', 'findings', 'ai'] as RunSection[]).map((item) => (
           <Link
             key={item}
@@ -256,6 +273,6 @@ export function RunPage({ runId, section }: { runId: string; section: RunSection
           </section>
         )
       ) : null}
-    </>
+    </div>
   )
 }

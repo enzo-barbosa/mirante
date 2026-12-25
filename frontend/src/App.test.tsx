@@ -2123,9 +2123,15 @@ describe('App', () => {
     ])
 
     renderAt(`/runs/${RUN_ID}/architecture`)
-    expect(await screen.findByRole('region', { name: 'Mapa agregado de módulos e destinos' })).toBeInTheDocument()
+    await expect(
+      screen.findByRole('region', { name: 'Mapa agregado de módulos e destinos' }),
+    ).resolves.toBeInTheDocument()
     expect((await screen.findAllByText('1 achado')).length).toBeGreaterThan(0)
-    expect(screen.getByText('Tabela')).toBeInTheDocument()
+    expect(
+      within(
+        screen.getByRole('region', { name: 'Mapa agregado de módulos e destinos' }),
+      ).getByText('Tabela'),
+    ).toBeInTheDocument()
   })
 
   it('rota /ai ativa aba IA, atualiza título e oculta formulários quando IA está desligada', async () => {
